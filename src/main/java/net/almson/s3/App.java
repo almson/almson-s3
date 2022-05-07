@@ -1,16 +1,17 @@
 package net.almson.s3;
+
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+@Slf4j
 public class App {
-    private static final Logger logger = LoggerFactory.getLogger(App.class);
-
     public static void main(String... args) {
-        logger.info("Application starts");
+        log.info("Application starts");
 
         Handler handler = new Handler();
         handler.sendRequest();
 
-        logger.info("Application ends");
+        log.info("Application ends");
     }
 }

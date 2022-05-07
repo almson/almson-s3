@@ -1,4 +1,3 @@
-
 package net.almson.s3;
 
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
