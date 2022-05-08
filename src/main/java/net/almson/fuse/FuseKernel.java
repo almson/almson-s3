@@ -38,7 +38,7 @@ public final class FuseKernel {
     /* Make sure all structures are padded to 64bit boundary, so 32bit
        userspace works under 64bit kernels. */
 
-    public record fuse_attr (
+    public record Attr (
         long    ino,
         long    size,
         long    blocks,
@@ -58,7 +58,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_kstatfs (
+    public record Kstatfs (
         long    blocks,
         long    bfree,
         long    bavail,
@@ -72,7 +72,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_file_lock (
+    public record FileLock (
         long    start,
         long    end,
         int     type,
@@ -82,7 +82,7 @@ public final class FuseKernel {
     { }
 
     /**
-     * Bitmasks for fuse_setattr_in.valid.
+     * Bitmasks for SetattrIn.valid.
      */
     static int FATTR_MODE = 1 << 0;
     static int FATTR_UID = 1 << 1;
@@ -312,7 +312,7 @@ public final class FuseKernel {
         }
     };
 
-    enum fuse_notify_code {
+    enum NotifyCode {
         FUSE_NOTIFY_POLL   (1),
         FUSE_NOTIFY_INVAL_INODE (2),
         FUSE_NOTIFY_INVAL_ENTRY (3),
@@ -323,7 +323,7 @@ public final class FuseKernel {
 
         final int value;
 
-        fuse_notify_code(int value) {
+        NotifyCode(int value) {
             this.value = value;
         }
     };
@@ -333,7 +333,7 @@ public final class FuseKernel {
 
     static int FUSE_COMPAT_ENTRY_OUT_SIZE = 120;
 
-    public record fuse_entry_out (
+    public record EntryOut (
         /** Inode ID. */
         long    nodeid,       
         long    generation,    /* Inode generation: nodeid:gen must
@@ -344,28 +344,28 @@ public final class FuseKernel {
         long    attr_valid,   
         int     entry_valid_nsec,
         int     attr_valid_nsec,
-        fuse_attr attr
+        Attr attr
     )
     { }
 
-    public record fuse_forget_in (
+    public record ForgetIn (
         long    nlookup
     )
     { }
 
-    public record fuse_forget_one (
+    public record ForgetOne (
         long    nodeid,
         long    nlookup
     )
     { }
 
-    public record fuse_batch_forget_in (
+    public record BatchForgetIn (
         int     count,
         int     dummy
     )
     { }
 
-    public record fuse_getattr_in (
+    public record GetattrIn (
         int     getattr_flags,
         int     dummy,
         long    fh
@@ -374,17 +374,17 @@ public final class FuseKernel {
 
     static int FUSE_COMPAT_ATTR_OUT_SIZE = 96;
 
-    public record fuse_attr_out (
+    public record AttrOut (
         long    attr_valid,	/* Cache timeout for the attributes. */
         int     attr_valid_nsec,
         int     dummy,
-        fuse_attr attr
+        Attr attr
     )
     { }
 
     static int FUSE_COMPAT_MKNOD_IN_SIZE = 8;
 
-    public record fuse_mknod_in (
+    public record MknodIn (
         int     mode,
         int     rdev,
         int     umask,
@@ -392,30 +392,30 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_mkdir_in (
+    public record MkdirIn (
         int     mode,
         int     umask
     )
     { }
 
-    public record fuse_rename_in (
+    public record RenameIn (
         long    newdir
     )
     { }
 
-    public record fuse_rename2_in (
+    public record Rename2In (
         long    newdir,
         int     flags,
         int     padding
     )
     { }
 
-    public record fuse_link_in (
+    public record LinkIn (
         long    oldnodeid
     )
     { }
 
-    public record fuse_setattr_in (
+    public record SetattrIn (
         int     valid,
         int     padding,
         long    fh,
@@ -435,13 +435,13 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_open_in (
+    public record OpenIn (
         int     flags,
         int     unused
     )
     { }
 
-    public record fuse_create_in (
+    public record CreateIn (
         int     flags,
         int     mode,
         int     umask,
@@ -449,14 +449,14 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_open_out (
+    public record OpenOut (
         long    fh,
         int     open_flags,
         int     padding
     )
     { }
 
-    public record fuse_release_in (
+    public record ReleaseIn (
         long    fh,
         int     flags,
         int     release_flags,
@@ -464,7 +464,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_flush_in (
+    public record FlushIn (
         long    fh,
         int     unused,
         int     padding,
@@ -472,7 +472,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_read_in (
+    public record ReadIn (
         long    fh,
         long    offset,
         int     size,
@@ -485,7 +485,7 @@ public final class FuseKernel {
 
     static int FUSE_COMPAT_WRITE_IN_SIZE = 24;
 
-    public record fuse_write_in (
+    public record WriteIn (
         long    fh,
         long    offset,
         int     size,
@@ -496,7 +496,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_write_out (
+    public record WriteOut (
         int     size,
         int     padding
     )
@@ -504,57 +504,57 @@ public final class FuseKernel {
 
     static int FUSE_COMPAT_STATFS_SIZE = 48;
 
-    public record fuse_statfs_out (
-        fuse_kstatfs st
+    public record StatfsOut (
+        Kstatfs st
     )
     { }
 
-    public record fuse_fsync_in (
+    public record FsyncIn (
         long    fh,
         int     fsync_flags,
         int     padding
     )
     { }
 
-    public record fuse_setxattr_in (
+    public record SetxattrIn (
         int     size,
         int     flags
     )
     { }
 
-    public record fuse_getxattr_in (
+    public record GetxattrIn (
         int     size,
         int     padding
     )
     { }
 
-    public record fuse_getxattr_out (
+    public record GetxattrOut (
         int     size,
         int     padding
     )
     { }
 
-    public record fuse_lk_in (
+    public record LkIn (
         long    fh,
         long    owner,
-        fuse_file_lock lk,
+        FileLock lk,
         int     lk_flags,
         int     padding
     )
     { }
 
-    public record fuse_lk_out (
-        fuse_file_lock lk
+    public record LkOut (
+        FileLock lk
     )
     { }
 
-    public record fuse_access_in (
+    public record AccessIn (
         int     mask,
         int     padding
     )
     { }
 
-    public record fuse_init_in (
+    public record InitIn (
         int     major,
         int     minor,
         int     max_readahead,
@@ -567,7 +567,7 @@ public final class FuseKernel {
     static int FUSE_COMPAT_INIT_OUT_SIZE = 8;
     static int FUSE_COMPAT_22_INIT_OUT_SIZE = 24;
 
-    public record fuse_init_out (
+    public record InitOut (
         int     major,
         int     minor,
         int     max_readahead,
@@ -585,7 +585,7 @@ public final class FuseKernel {
 
     static int CUSE_INIT_INFO_MAX = 4096;
 
-    public record cuse_init_in (
+    public record CuseInitIn (
         int     major,
         int     minor,
         int     unused,
@@ -593,7 +593,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record cuse_init_out (
+    public record CuseInitOut (
         int     major,
         int     minor,
         int     unused,
@@ -608,24 +608,24 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_interrupt_in (
+    public record InterruptIn (
         long    unique
     )
     { }
 
-    public record fuse_bmap_in (
+    public record BmapIn (
         long    block,
         int     blocksize,
         int     padding
     )
     { }
 
-    public record fuse_bmap_out (
+    public record BmapOut (
         long    block
     )
     { }
 
-    public record fuse_ioctl_in (
+    public record IoctlIn (
         long    fh,
         int     flags,
         int     cmd,
@@ -635,13 +635,13 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_ioctl_iovec (
+    public record IoctlIovec (
         long    base,
         long    len
     )
     { }
 
-    public record fuse_ioctl_out (
+    public record IoctlOut (
         int     result,
         int     flags,
         int     in_iovs,
@@ -649,7 +649,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_poll_in (
+    public record PollIn (
         long    fh,
         long    kh,
         int     flags,
@@ -657,18 +657,18 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_poll_out (
+    public record PollOut (
         int     revents,
         int     padding
     )
     { }
 
-    public record fuse_notify_poll_wakeup_out (
+    public record NotifyPollWakeupOut (
         long    kh
     )
     { }
 
-    public record fuse_fallocate_in (
+    public record FallocateIn (
         long    fh,
         long    offset,
         long    length,
@@ -677,7 +677,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_in_header (
+    public record InHeader (
         /** Total length of the data, including this header. */
         int     len,
         /** The kind of operation (see below). */
@@ -696,14 +696,14 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_out_header (
+    public record OutHeader (
         int     len,
         int     error,
         long    unique
     )
     { }
 
-    public record fuse_dirent (
+    public record Dirent (
         long    ino,
         long    off,
         int     namelen,
@@ -718,9 +718,9 @@ public final class FuseKernel {
 //    #define FUSE_DIRENT_SIZE(d) \
 //        FUSE_DIRENT_ALIGN(FUSE_NAME_OFFSET + (d)->namelen)
 
-    public record fuse_direntplus (
-        fuse_entry_out entry_out,
-        fuse_dirent dirent
+    public record Direntplus (
+        EntryOut entry_out,
+        Dirent dirent
     )
     { }
 
@@ -729,21 +729,21 @@ public final class FuseKernel {
 //    #define FUSE_DIRENTPLUS_SIZE(d) \
 //        FUSE_DIRENT_ALIGN(FUSE_NAME_OFFSET_DIRENTPLUS + (d)->dirent.namelen)
 
-    public record fuse_notify_inval_inode_out (
+    public record NotifyInvalInodeOut (
         long    ino,
         long    off,
         long    len
     )
     { }
 
-    public record fuse_notify_inval_entry_out (
+    public record NotifyInvalEntryOut (
         long    parent,
         int     namelen,
         int     padding
     )
     { }
 
-    public record fuse_notify_delete_out (
+    public record NotifyDeleteOut (
         long    parent,
         long    child,
         int     namelen,
@@ -751,7 +751,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_notify_store_out (
+    public record NotifyStoreOut (
         long    nodeid,
         long    offset,
         int     size,
@@ -759,7 +759,7 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_notify_retrieve_out (
+    public record NotifyRetrieveOut (
         long    notify_unique,
         long    nodeid,
         long    offset,
@@ -768,8 +768,8 @@ public final class FuseKernel {
     )
     { }
 
-    /* Matches the size of fuse_write_in. */
-    public record fuse_notify_retrieve_in (
+    /* Matches the size of WriteIn. */
+    public record NotifyRetrieveIn (
         long    dummy1,
         long    offset,
         int     size,
@@ -782,7 +782,7 @@ public final class FuseKernel {
 //    /* Device ioctls: */
 //    #define FUSE_DEV_IOC_CLONE	_IOR(229, 0, uint32_t)
 
-    public record fuse_lseek_in (
+    public record LseekIn (
         long    fh,
         long    offset,
         int     whence,
@@ -790,12 +790,12 @@ public final class FuseKernel {
     )
     { }
 
-    public record fuse_lseek_out (
+    public record LseekOut (
         long    offset
     )
     { }
 
-    public record fuse_copy_file_range_in (
+    public record CopyFileRangeIn (
         long    fh_in,
         long    off_in,
         long    nodeid_out,
