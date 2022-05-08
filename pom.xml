@@ -8,10 +8,11 @@
     <packaging>jar</packaging>
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>1.8</maven.compiler.source>
-        <maven.compiler.target>1.8</maven.compiler.target>
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
         <maven.shade.plugin.version>3.2.1</maven.shade.plugin.version>
         <exec-maven-plugin.version>1.6.0</exec-maven-plugin.version>
+        <almson-commons-version>2.1.0</almson-commons-version>
         <aws.java.sdk.version>2.17.186</aws.java.sdk.version>
         <slf4j.version>1.7.36</slf4j.version>
         <graalvm.native.maven.plugin.version>0.9.11</graalvm.native.maven.plugin.version>
@@ -54,6 +55,12 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        
+        <dependency>
+            <groupId>com.github.serceman</groupId>
+            <artifactId>jnr-fuse</artifactId>
+            <version>0.5.7</version>
+        </dependency>
 
         <dependency>
             <groupId>org.slf4j</groupId>
@@ -73,6 +80,11 @@
             <version>${slf4j.version}</version>
         </dependency>
         
+        <dependency>
+            <groupId>net.almson</groupId>
+            <artifactId>almson-util</artifactId>
+            <version>${almson-commons-version}</version>
+        </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
