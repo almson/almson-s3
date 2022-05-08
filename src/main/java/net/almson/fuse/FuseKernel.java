@@ -27,13 +27,13 @@ public final class FuseKernel {
      */
 
     /** Version number of this interface. */
-    static int FUSE_KERNEL_VERSION = 7;
+    static int KERNEL_VERSION = 7;
 
     /** Minor version number of this interface. */
-    static int FUSE_KERNEL_MINOR_VERSION = 31;
+    static int KERNEL_MINOR_VERSION = 31;
 
     /** The node ID of the root inode. */
-    static int FUSE_ROOT_ID = 1;
+    static int ROOT_ID = 1;
 
     /* Make sure all structures are padded to 64bit boundary, so 32bit
        userspace works under 64bit kernels. */
@@ -84,248 +84,293 @@ public final class FuseKernel {
     /**
      * Bitmasks for SetattrIn.valid.
      */
-    static int FATTR_MODE = 1 << 0;
-    static int FATTR_UID = 1 << 1;
-    static int FATTR_GID = 1 << 2;
-    static int FATTR_SIZE = 1 << 3;
-    static int FATTR_ATIME = 1 << 4;
-    static int FATTR_MTIME = 1 << 5;
-    static int FATTR_FH = 1 << 6;
-    static int FATTR_ATIME_NOW = 1 << 7;
-    static int FATTR_MTIME_NOW = 1 << 8;
-    static int FATTR_LOCKOWNER = 1 << 9;
-    static int FATTR_CTIME = 1 << 10;
+    public enum AttrFlags {
+        MODE (1 << 0),
+        UID (1 << 1),
+        GID (1 << 2),
+        SIZE (1 << 3),
+        ATIME (1 << 4),
+        MTIME (1 << 5),
+        FH (1 << 6),
+        ATIME_NOW (1 << 7),
+        MTIME_NOW (1 << 8),
+        LOCKOWNER (1 << 9),
+        CTIME (1 << 10);
+
+        AttrFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
      * Flags returned by the OPEN request.
-     *
-     * FOPEN_DIRECT_IO: bypass page cache for this open file
-     * FOPEN_KEEP_CACHE: don't invalidate the data cache on open
-     * FOPEN_NONSEEKABLE: the file is not seekable
-     * FOPEN_CACHE_DIR: allow caching this directory
-     * FOPEN_STREAM: the file is stream-like (no file position at all)
-     * FOPEN_NOFLUSH: don't flush data cache on close (unless FUSE_WRITEBACK_CACHE)
      */
-    static int FOPEN_DIRECT_IO = 1 << 0;
-    static int FOPEN_KEEP_CACHE = 1 << 1;
-    static int FOPEN_NONSEEKABLE = 1 << 2;
-    static int FOPEN_CACHE_DIR = 1 << 3;
-    static int FOPEN_STREAM = 1 << 4;
-    static int FOPEN_NOFLUSH = 1 << 5;
+    public enum OpenFlags {
+        /** Bypass page cache for this open file. */
+        DIRECT_IO (1 << 0),
+        /** Don't invalidate the data cache on open. */
+        KEEP_CACHE (1 << 1),
+        /** The file is not seekable. */
+        NONSEEKABLE (1 << 2),
+        /** Allow caching this directory. */
+        CACHE_DIR (1 << 3),
+        /** The file is stream-like (no file position at all). */
+        STREAM (1 << 4),
+        /** Don't flush data cache on close (unless FUSE_WRITEBACK_CACHE). */
+        NOFLUSH (1 << 5);
+
+        OpenFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
-     * INIT request/reply flags
-     *
-     * FUSE_ASYNC_READ: asynchronous read requests
-     * FUSE_POSIX_LOCKS: remote locking for POSIX file locks
-     * FUSE_FILE_OPS: kernel sends file handle for fstat, etc... (not yet supported)
-     * FUSE_ATOMIC_O_TRUNC: handles the O_TRUNC open flag in the filesystem
-     * FUSE_EXPORT_SUPPORT: filesystem handles lookups of "." and ".."
-     * FUSE_BIG_WRITES: filesystem can handle write size larger than 4kB
-     * FUSE_DONT_MASK: don't apply umask to file mode on create operations
-     * FUSE_SPLICE_WRITE: kernel supports splice write on the device
-     * FUSE_SPLICE_MOVE: kernel supports splice move on the device
-     * FUSE_SPLICE_READ: kernel supports splice read on the device
-     * FUSE_FLOCK_LOCKS: remote locking for BSD style file locks
-     * FUSE_HAS_IOCTL_DIR: kernel supports ioctl on directories
-     * FUSE_AUTO_INVAL_DATA: automatically invalidate cached pages
-     * FUSE_DO_READDIRPLUS: do READDIRPLUS (READDIR+LOOKUP in one)
-     * FUSE_READDIRPLUS_AUTO: adaptive readdirplus
-     * FUSE_ASYNC_DIO: asynchronous direct I/O submission
-     * FUSE_WRITEBACK_CACHE: use writeback cache for buffered writes
-     * FUSE_NO_OPEN_SUPPORT: kernel supports zero-message opens
-     * FUSE_PARALLEL_DIROPS: allow parallel lookups and readdir
-     * FUSE_HANDLE_KILLPRIV: fs handles killing suid/sgid/cap on write/chown/trunc
-     * FUSE_POSIX_ACL: filesystem supports posix acls
-     * FUSE_ABORT_ERROR: reading the device after abort returns ECONNABORTED
-     * FUSE_MAX_PAGES: init_out.max_pages contains the max number of req pages
-     * FUSE_CACHE_SYMLINKS: cache READLINK responses
-     * FUSE_NO_OPENDIR_SUPPORT: kernel supports zero-message opendir
-     * FUSE_EXPLICIT_INVAL_DATA: only invalidate cached pages on explicit request
+     * INIT request/reply flags.
      */
-    static int FUSE_ASYNC_READ = 1 << 0;
-    static int FUSE_POSIX_LOCKS = 1 << 1;
-    static int FUSE_FILE_OPS = 1 << 2;
-    static int FUSE_ATOMIC_O_TRUNC = 1 << 3;
-    static int FUSE_EXPORT_SUPPORT = 1 << 4;
-    static int FUSE_BIG_WRITES = 1 << 5;
-    static int FUSE_DONT_MASK = 1 << 6;
-    static int FUSE_SPLICE_WRITE = 1 << 7;
-    static int FUSE_SPLICE_MOVE = 1 << 8;
-    static int FUSE_SPLICE_READ = 1 << 9;
-    static int FUSE_FLOCK_LOCKS = 1 << 10;
-    static int FUSE_HAS_IOCTL_DIR = 1 << 11;
-    static int FUSE_AUTO_INVAL_DATA = 1 << 12;
-    static int FUSE_DO_READDIRPLUS = 1 << 13;
-    static int FUSE_READDIRPLUS_AUTO = 1 << 14;
-    static int FUSE_ASYNC_DIO = 1 << 15;
-    static int FUSE_WRITEBACK_CACHE = 1 << 16;
-    static int FUSE_NO_OPEN_SUPPORT = 1 << 17;
-    static int FUSE_PARALLEL_DIROPS = 1 << 18;
-    static int FUSE_HANDLE_KILLPRIV = 1 << 19;
-    static int FUSE_POSIX_ACL = 1 << 20;
-    static int FUSE_ABORT_ERROR = 1 << 21;
-    static int FUSE_MAX_PAGES = 1 << 22;
-    static int FUSE_CACHE_SYMLINKS = 1 << 23;
-    static int FUSE_NO_OPENDIR_SUPPORT = 1 << 24;
-    static int FUSE_EXPLICIT_INVAL_DATA = 1 << 25;
-    static int FUSE_MAP_ALIGNMENT = 1 << 26;
-    static int FUSE_SUBMOUNTS = 1 << 27;
-    static int FUSE_HANDLE_KILLPRIV_V2 = 1 << 28;
-    static int FUSE_SETXATTR_EXT = 1 << 29;
-    static int FUSE_INIT_EXT = 1 << 30;
-    static int FUSE_INIT_RESERVED = 1 << 31;
-    /* bits 32..63 get shifted down 32 bits into the flags2 field. */
-    static long FUSE_SECURITY_CTX = 1L << 32;
-    static long FUSE_HAS_INODE_DAX = 1L << 33;
+    public enum InitFlags {
+        /** Asynchronous read requests. */
+        ASYNC_READ (1 << 0),
+        /** Remote locking for POSIX file locks. */
+        POSIX_LOCKS (1 << 1),
+        /** Kernel sends file handle for fstat, etc. */
+        FILE_OPS (1 << 2),
+        /** Handles the O_TRUNC open flag in the filesystem. */
+        ATOMIC_O_TRUNC (1 << 3),
+        /** Filesystem handles lookups of "." and "..". */
+        EXPORT_SUPPORT (1 << 4),
+        /** Filesystem can handle write size larger than 4kB. */
+        BIG_WRITES (1 << 5),
+        /** Don't apply umask to file mode on create operations. */
+        DONT_MASK (1 << 6),
+        /** Kernel supports splice write on the device. */
+        SPLICE_WRITE (1 << 7),
+        /** Kernel supports splice move on the device. */
+        SPLICE_MOVE (1 << 8),
+        /** Kernel supports splice read on the device. */
+        SPLICE_READ (1 << 9),
+        /** Remote locking for BSD style file locks. */
+        FLOCK_LOCKS (1 << 10),
+        /** Kernel supports ioctl on directories. */
+        HAS_IOCTL_DIR (1 << 11),
+        /** Automatically invalidate cached pages. */
+        AUTO_INVAL_DATA (1 << 12),
+        /** Do READDIRPLUS (READDIR+LOOKUP in one). */
+        DO_READDIRPLUS (1 << 13),
+        /** Adaptive readdirplus. */
+        READDIRPLUS_AUTO (1 << 14),
+        /** Asynchronous direct I/O submission. */
+        ASYNC_DIO (1 << 15),
+        /** Use writeback cache for buffered writes. */
+        WRITEBACK_CACHE (1 << 16),
+        /** Kernel supports zero-message opens. */
+        NO_OPEN_SUPPORT (1 << 17),
+        /** Allow parallel lookups and readdir. */
+        PARALLEL_DIROPS (1 << 18),
+        /** Fs handles killing suid/sgid/cap on write/chown/trunc. */
+        HANDLE_KILLPRIV (1 << 19),
+        /** Filesystem supports posix acls. */
+        POSIX_ACL (1 << 20),
+        /** Reading the device after abort returns ECONNABORTED. */
+        ABORT_ERROR (1 << 21),
+        /** Init_out.max_pages contains the max number of req pages. */
+        MAX_PAGES (1 << 22),
+        /** Cache READLINK responses. */
+        CACHE_SYMLINKS (1 << 23),
+        /** Kernel supports zero-message opendir. */
+        NO_OPENDIR_SUPPORT (1 << 24),
+        /** Only invalidate cached pages on explicit request. */
+        EXPLICIT_INVAL_DATA (1 << 25),
+        MAP_ALIGNMENT (1 << 26),
+        SUBMOUNTS (1 << 27),
+        HANDLE_KILLPRIV_V2 (1 << 28),
+        SETXATTR_EXT (1 << 29),
+        INIT_EXT (1 << 30),
+        INIT_RESERVED (1 << 31),
+        // bits 32..63 get shifted down 32 bits into the flags2 field.
+        SECURITY_CTX (1L << 32),
+        HAS_INODE_DAX (1L << 33);
+
+        InitFlags(long value) { this.value = value; }
+        final long value;
+    }
 
     /**
-     * CUSE INIT request/reply flags.
-     *
-     * CUSE_UNRESTRICTED_IOCTL:  use unrestricted ioctl
+     * CUSE_INIT request/reply flags.
      */
-    static int CUSE_UNRESTRICTED_IOCTL = 1 << 0;
+    public enum CuseInitFlags {
+        /** Use unrestricted ioctl. */
+        UNRESTRICTED_IOCTL (1 << 0);
+
+        CuseInitFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
-     * Release flags.
+     * RELEASE flags.
      */
-    static int FUSE_RELEASE_FLUSH = 1 << 0;
-    static int FUSE_RELEASE_FLOCK_UNLOCK = 1 << 1;
+    public enum ReleaseFlags {
+        FLUSH (1 << 0),
+        FLOCK_UNLOCK (1 << 1);
+
+        ReleaseFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
-     * Getattr flags.
+     * GETATTR flags.
      */
-    static int FUSE_GETATTR_FH = 1 << 0;
+    public enum GetattrFlags {
+        FH (1 << 0);
+
+        GetattrFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
-     * Lock flags.
+     * LOCK flags.
      */
-    static int FUSE_LK_FLOCK = 1 << 0;
+    public enum LockFlags {
+        FLOCK (1 << 0);
+
+        LockFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
      * WRITE flags.
-     *
-     * FUSE_WRITE_CACHE: delayed write from page cache, file handle is guessed
-     * FUSE_WRITE_LOCKOWNER: lock_owner field is valid
-     * FUSE_WRITE_KILL_PRIV: kill suid and sgid bits
      */
-    static int FUSE_WRITE_CACHE = 1 << 0;
-    static int FUSE_WRITE_LOCKOWNER = 1 << 1;
-    static int FUSE_WRITE_KILL_PRIV = 1 << 2;
+    public enum WriteFlags {
+        /** FUSE_WRITE_CACHE: delayed write from page cache, file handle is guessed. */
+        CACHE (1 << 0),
+        /** FUSE_WRITE_LOCKOWNER: lock_owner field is valid. */
+        LOCKOWNER (1 << 1),
+        /** FUSE_WRITE_KILL_PRIV: kill suid and sgid bits. */
+        KILL_PRIV (1 << 2);
+
+        WriteFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
-     * Read flags.
+     * READ flags.
      */
-    static int FUSE_READ_LOCKOWNER = 1 << 1;
+    public enum ReadFlags {
+        LOCKOWNER (1 << 1);
+
+        ReadFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
-     * Ioctl flags
-     *
-     * FUSE_IOCTL_COMPAT: 32bit compat ioctl on 64bit machine
-     * FUSE_IOCTL_UNRESTRICTED: not restricted to well-formed ioctls, retry allowed
-     * FUSE_IOCTL_RETRY: retry with new iovecs
-     * FUSE_IOCTL_32BIT: 32bit ioctl
-     * FUSE_IOCTL_DIR: is a directory
-     * FUSE_IOCTL_COMPAT_X32: x32 compat ioctl on 64bit machine (64bit time_t)
-     *
-     * FUSE_IOCTL_MAX_IOV: maximum of in_iovecs + out_iovecs
+     * IOCTL flags.
      */
-    static int FUSE_IOCTL_COMPAT = 1 << 0;
-    static int FUSE_IOCTL_UNRESTRICTED = 1 << 1;
-    static int FUSE_IOCTL_RETRY = 1 << 2;
-    static int FUSE_IOCTL_32BIT = 1 << 3;
-    static int FUSE_IOCTL_DIR = 1 << 4;
-    static int FUSE_IOCTL_COMPAT_X32 = 1 << 5;
+    public enum IoctlFlags {
+        /** 32bit compat ioctl on 64bit machine. */
+        COMPAT (1 << 0),
+        /** Not restricted to well-formed ioctls, retry allowed. */
+        UNRESTRICTED (1 << 1),
+        /** Retry with new iovecs. */
+        RETRY (1 << 2),
+        /** 32bit ioctl. */
+        _32BIT (1 << 3),
+        /** Is a directory. */
+        DIR (1 << 4),
+        /** x32 compat ioctl on 64bit machine (64bit time_t). */
+        COMPAT_X32 (1 << 5),
+        /** Maximum of in_iovecs + out_iovecs. */
+        MAX_IOV (256);
 
-    static int FUSE_IOCTL_MAX_IOV = 256;
-
-    /**
-     * Poll flags
-     *
-     * FUSE_POLL_SCHEDULE_NOTIFY: request poll notify
-     */
-    static int FUSE_POLL_SCHEDULE_NOTIFY = 1 << 0;
+        IoctlFlags(int value) { this.value = value; }
+        final int value;
+    }
 
     /**
-     * Fsync flags
-     *
-     * FUSE_FSYNC_FDATASYNC: Sync data only, not metadata
+     * POLL flags.
      */
-    static int FUSE_FSYNC_FDATASYNC = 1 << 0;
+    public enum PollFlags {
+        /** Request poll notify. */
+        SCHEDULE_NOTIFY (1 << 0);
+
+        PollFlags(int value) { this.value = value; }
+        final int value;
+    }
+
+    /**
+     * FSYNC flags.
+     */
+    public enum FsyncFlags {
+        /** Sync data only, not metadata. */
+        FUSE_FSYNC_FDATASYNC (1 << 0);
+
+        FsyncFlags(int value) { this.value = value; }
+        final int value; 
+    }
 
     enum Opcode {
-        FUSE_LOOKUP(1),
+        LOOKUP(1),
         /** no reply. */
-        FUSE_FORGET(2),
-        FUSE_GETATTR(3),
-        FUSE_SETATTR(4),
-        FUSE_READLINK(5),
-        FUSE_SYMLINK(6),
-        FUSE_MKNOD(8),
-        FUSE_MKDIR(9),
-        FUSE_UNLINK(10),
-        FUSE_RMDIR(11),
-        FUSE_RENAME(12),
-        FUSE_LINK(13),
-        FUSE_OPEN(14),
-        FUSE_READ(15),
-        FUSE_WRITE(16),
-        FUSE_STATFS(17),
-        FUSE_RELEASE(18),
-        FUSE_FSYNC(20),
-        FUSE_SETXATTR(21),
-        FUSE_GETXATTR(22),
-        FUSE_LISTXATTR(23),
-        FUSE_REMOVEXATTR(24),
-        FUSE_FLUSH(25),
-        FUSE_INIT(26),
-        FUSE_OPENDIR(27),
-        FUSE_READDIR(28),
-        FUSE_RELEASEDIR(29),
-        FUSE_FSYNCDIR(30),
-        FUSE_GETLK(31),
-        FUSE_SETLK(32),
-        FUSE_SETLKW(33),
-        FUSE_ACCESS(34),
-        FUSE_CREATE(35),
-        FUSE_INTERRUPT(36),
-        FUSE_BMAP(37),
-        FUSE_DESTROY(38),
-        FUSE_IOCTL(39),
-        FUSE_POLL(40),
-        FUSE_NOTIFY_REPLY(41),
-        FUSE_BATCH_FORGET(42),
-        FUSE_FALLOCATE(43),
-        FUSE_READDIRPLUS(44),
-        FUSE_RENAME2(45),
-        FUSE_LSEEK(46),
-        FUSE_COPY_FILE_RANGE(47),
+        FORGET(2),
+        GETATTR(3),
+        SETATTR(4),
+        READLINK(5),
+        SYMLINK(6),
+        MKNOD(8),
+        MKDIR(9),
+        UNLINK(10),
+        RMDIR(11),
+        RENAME(12),
+        LINK(13),
+        OPEN(14),
+        READ(15),
+        WRITE(16),
+        STATFS(17),
+        RELEASE(18),
+        FSYNC(20),
+        SETXATTR(21),
+        GETXATTR(22),
+        LISTXATTR(23),
+        REMOVEXATTR(24),
+        FLUSH(25),
+        INIT(26),
+        OPENDIR(27),
+        READDIR(28),
+        RELEASEDIR(29),
+        FSYNCDIR(30),
+        GETLK(31),
+        SETLK(32),
+        SETLKW(33),
+        ACCESS(34),
+        CREATE(35),
+        INTERRUPT(36),
+        BMAP(37),
+        DESTROY(38),
+        IOCTL(39),
+        POLL(40),
+        NOTIFY_REPLY(41),
+        BATCH_FORGET(42),
+        FALLOCATE(43),
+        READDIRPLUS(44),
+        RENAME2(45),
+        LSEEK(46),
+        COPY_FILE_RANGE(47),
         /**
          * CUSE specific operations.
          */
         CUSE_INIT(4096);
 
+        Opcode(int value) { this.value = value; }
         final int value;
-
-        Opcode(int value) {
-            this.value = value;
-        }
     };
 
     enum NotifyCode {
-        FUSE_NOTIFY_POLL   (1),
-        FUSE_NOTIFY_INVAL_INODE (2),
-        FUSE_NOTIFY_INVAL_ENTRY (3),
-        FUSE_NOTIFY_STORE (4),
-        FUSE_NOTIFY_RETRIEVE (5),
-        FUSE_NOTIFY_DELETE (6),
-        FUSE_NOTIFY_CODE_MAX (Integer.MAX_VALUE);
+        POLL   (1),
+        INVAL_INODE (2),
+        INVAL_ENTRY (3),
+        STORE (4),
+        RETRIEVE (5),
+        DELETE (6),
+        CODE_MAX (Integer.MAX_VALUE);
 
+        NotifyCode(int value) { this.value = value; }
         final int value;
-
-        NotifyCode(int value) {
-            this.value = value;
-        }
     };
 
     /* The read buffer is required to be at least 8k, but may be much larger. */
@@ -335,9 +380,9 @@ public final class FuseKernel {
 
     public record EntryOut (
         /** Inode ID. */
-        long    nodeid,       
-        long    generation,    /* Inode generation: nodeid:gen must
-                           be unique for the fs's lifetime. */
+        long    nodeid,
+        /** Inode generation: nodeid:gen must be unique for the fs's lifetime. */
+        long    generation,
         /** Cache timeout for the name. */
         long    entry_valid,   
         /** Cache timeout for the attributes. */
@@ -459,6 +504,7 @@ public final class FuseKernel {
     public record ReleaseIn (
         long    fh,
         int     flags,
+//        EnumSet<ReleaseFlags>     flags,
         int     release_flags,
         long    lock_owner
     )
