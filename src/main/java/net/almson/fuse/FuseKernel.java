@@ -1,5 +1,7 @@
 package net.almson.fuse;
 
+import java.util.EnumSet;
+
 /**
  * Converted from libfuse fuse_kernel.h
  * 
@@ -105,17 +107,17 @@ public final class FuseKernel {
      * Flags returned by the OPEN request.
      */
     public enum OpenFlags {
-        /** Bypass page cache for this open file. */
+        /** Bypass page cache for this open file. (FOPEN_DIRECT_IO) */
         DIRECT_IO (1 << 0),
-        /** Don't invalidate the data cache on open. */
+        /** Don't invalidate the data cache on open. (FOPEN_KEEP_CACHE) */
         KEEP_CACHE (1 << 1),
-        /** The file is not seekable. */
+        /** The file is not seekable. (FOPEN_NONSEEKABLE) */
         NONSEEKABLE (1 << 2),
-        /** Allow caching this directory. */
+        /** Allow caching this directory. (FOPEN_CACHE_DIR) */
         CACHE_DIR (1 << 3),
-        /** The file is stream-like (no file position at all). */
+        /** The file is stream-like (no file position at all). (FOPEN_STREAM) */
         STREAM (1 << 4),
-        /** Don't flush data cache on close (unless FUSE_WRITEBACK_CACHE). */
+        /** Don't flush data cache on close (unless {@link InitFlags#WRITEBACK_CACHE}). (FOPEN_NOFLUSH) */
         NOFLUSH (1 << 5);
 
         OpenFlags(int value) { this.value = value; }
@@ -126,66 +128,74 @@ public final class FuseKernel {
      * INIT request/reply flags.
      */
     public enum InitFlags {
-        /** Asynchronous read requests. */
+        /** Asynchronous read requests. (FUSE_ASYNC_READ) */
         ASYNC_READ (1 << 0),
-        /** Remote locking for POSIX file locks. */
+        /** Remote locking for POSIX file locks. (FUSE_POSIX_LOCKS) */
         POSIX_LOCKS (1 << 1),
-        /** Kernel sends file handle for fstat, etc. */
+        /** Kernel sends file handle for fstat, etc. (FUSE_FILE_OPS) */
         FILE_OPS (1 << 2),
-        /** Handles the O_TRUNC open flag in the filesystem. */
+        /** Handles the O_TRUNC open flag in the filesystem. (FUSE_ATOMIC_O_TRUNC) */
         ATOMIC_O_TRUNC (1 << 3),
-        /** Filesystem handles lookups of "." and "..". */
+        /** Filesystem handles lookups of "." and "..". (FUSE_EXPORT_SUPPORT) */
         EXPORT_SUPPORT (1 << 4),
-        /** Filesystem can handle write size larger than 4kB. */
+        /** Filesystem can handle write size larger than 4kB. (FUSE_BIG_WRITES) */
         BIG_WRITES (1 << 5),
-        /** Don't apply umask to file mode on create operations. */
+        /** Don't apply umask to file mode on create operations. (FUSE_DONT_MASK) */
         DONT_MASK (1 << 6),
-        /** Kernel supports splice write on the device. */
+        /** Kernel supports splice write on the device. (FUSE_SPLICE_WRITE) */
         SPLICE_WRITE (1 << 7),
-        /** Kernel supports splice move on the device. */
+        /** Kernel supports splice move on the device. (FUSE_SPLICE_MOVE) */
         SPLICE_MOVE (1 << 8),
-        /** Kernel supports splice read on the device. */
+        /** Kernel supports splice read on the device. (FUSE_SPLICE_READ) */
         SPLICE_READ (1 << 9),
-        /** Remote locking for BSD style file locks. */
+        /** Remote locking for BSD style file locks. (FUSE_FLOCK_LOCKS) */
         FLOCK_LOCKS (1 << 10),
-        /** Kernel supports ioctl on directories. */
+        /** Kernel supports ioctl on directories. (FUSE_HAS_IOCTL_DIR) */
         HAS_IOCTL_DIR (1 << 11),
-        /** Automatically invalidate cached pages. */
+        /** Automatically invalidate cached pages. (FUSE_AUTO_INVAL_DATA) */
         AUTO_INVAL_DATA (1 << 12),
-        /** Do READDIRPLUS (READDIR+LOOKUP in one). */
+        /** Do READDIRPLUS (READDIR+LOOKUP in one). (FUSE_DO_READDIRPLUS) */
         DO_READDIRPLUS (1 << 13),
-        /** Adaptive readdirplus. */
+        /** Adaptive readdirplus. (FUSE_READDIRPLUS_AUTO) */
         READDIRPLUS_AUTO (1 << 14),
-        /** Asynchronous direct I/O submission. */
+        /** Asynchronous direct I/O submission. (FUSE_ASYNC_DIO) */
         ASYNC_DIO (1 << 15),
-        /** Use writeback cache for buffered writes. */
+        /** Use writeback cache for buffered writes. (FUSE_WRITEBACK_CACHE) */
         WRITEBACK_CACHE (1 << 16),
-        /** Kernel supports zero-message opens. */
+        /** Kernel supports zero-message opens. (FUSE_NO_OPEN_SUPPORT) */
         NO_OPEN_SUPPORT (1 << 17),
-        /** Allow parallel lookups and readdir. */
+        /** Allow parallel lookups and readdir. (FUSE_PARALLEL_DIROPS) */
         PARALLEL_DIROPS (1 << 18),
-        /** Fs handles killing suid/sgid/cap on write/chown/trunc. */
+        /** Fs handles killing suid/sgid/cap on write/chown/trunc. (FUSE_HANDLE_KILLPRIV) */
         HANDLE_KILLPRIV (1 << 19),
-        /** Filesystem supports posix acls. */
+        /** Filesystem supports posix acls. (FUSE_POSIX_ACL) */
         POSIX_ACL (1 << 20),
-        /** Reading the device after abort returns ECONNABORTED. */
+        /** Reading the device after abort returns ECONNABORTED. (FUSE_ABORT_ERROR) */
         ABORT_ERROR (1 << 21),
-        /** Init_out.max_pages contains the max number of req pages. */
+        /** Init_out.max_pages contains the max number of req pages. (FUSE_MAX_PAGES) */
         MAX_PAGES (1 << 22),
-        /** Cache READLINK responses. */
+        /** Cache {@link Opcode#READLINK} responses. (FUSE_CACHE_SYMLINKS) */
         CACHE_SYMLINKS (1 << 23),
-        /** Kernel supports zero-message opendir. */
+        /** Kernel supports zero-message opendir. (FUSE_NO_OPENDIR_SUPPORT) */
         NO_OPENDIR_SUPPORT (1 << 24),
-        /** Only invalidate cached pages on explicit request. */
+        /** Only invalidate cached pages on explicit request. (FUSE_EXPLICIT_INVAL_DATA) */
         EXPLICIT_INVAL_DATA (1 << 25),
+        /** (FUSE_MAP_ALIGNMENT) */
         MAP_ALIGNMENT (1 << 26),
+        /** (FUSE_SUBMOUNTS) */
         SUBMOUNTS (1 << 27),
+        /** (FUSE_HANDLE_KILLPRIV_V2) */
         HANDLE_KILLPRIV_V2 (1 << 28),
+        /** (FUSE_SETXATTR_EXT) */
         SETXATTR_EXT (1 << 29),
+        /** (FUSE_INIT_EXT) */
         INIT_EXT (1 << 30),
+        /** (FUSE_INIT_RESERVED) */
         INIT_RESERVED (1 << 31),
         // bits 32..63 get shifted down 32 bits into the flags2 field.
+        /** (FUSE_SECURITY_CTX) */
         SECURITY_CTX (1L << 32),
+        /** (FUSE_HAS_INODE_DAX) */
         HAS_INODE_DAX (1L << 33);
 
         InitFlags(long value) { this.value = value; }
@@ -196,7 +206,7 @@ public final class FuseKernel {
      * CUSE_INIT request/reply flags.
      */
     public enum CuseInitFlags {
-        /** Use unrestricted ioctl. */
+        /** Use unrestricted ioctl. (CUSE_UNRESTRICTED_IOCTL) */
         UNRESTRICTED_IOCTL (1 << 0);
 
         CuseInitFlags(int value) { this.value = value; }
@@ -207,7 +217,9 @@ public final class FuseKernel {
      * RELEASE flags.
      */
     public enum ReleaseFlags {
+        /** (FUSE_RELEASE_FLUSH) */
         FLUSH (1 << 0),
+        /** (FUSE_RELEASE_FLOCK_UNLOCK) */
         FLOCK_UNLOCK (1 << 1);
 
         ReleaseFlags(int value) { this.value = value; }
@@ -218,6 +230,7 @@ public final class FuseKernel {
      * GETATTR flags.
      */
     public enum GetattrFlags {
+        /** Use {@link GetattrIn#fh} instead of {@link InHeader#nodeid}. */
         FH (1 << 0);
 
         GetattrFlags(int value) { this.value = value; }
@@ -305,9 +318,40 @@ public final class FuseKernel {
     }
 
     enum Opcode {
+        /**
+         * Directly following the header is a filename to be looked
+         * up in the directory indicated by {@link InHeader#nodeid}.
+         * 
+         * <p> The combination of nodeid and generation must be unique
+         * for the filesystem's lifetime.
+         * 
+         * <p> The interpretation of timeouts and attr is as for {@link #GETATTR}.
+         * 
+         * @see EntryOut
+         */
         LOOKUP(1),
         /** no reply. */
         FORGET(2),
+        /**
+         * The requested operation is to compute the attributes to be
+         * returned by stat(2) and similar operations for the given
+         * filesystem object.  The object for which the attributes
+         * should be computed is indicated either by header->nodeid
+         * or, if GetattrFlags.FH is set, by the file handle fh.
+         * The latter case of operation is analogous to fstat(2).
+         * 
+         * <p> For performance reasons, these attributes may be cached in
+         * the kernel for a specified duration of time.  While the
+         * cache timeout has not been exceeded, the attributes will
+         * be served from the cache and will not cause additional
+         * Opcode.GETATTR requests.
+         * 
+         * <p> The computed attributes and the requested cache timeout
+         * should then be returned in {@link AttrOut}.
+         * 
+         * @see GetattrIn
+         * @see AttrOut
+         */
         GETATTR(3),
         SETATTR(4),
         READLINK(5),
@@ -318,27 +362,130 @@ public final class FuseKernel {
         RMDIR(11),
         RENAME(12),
         LINK(13),
+        /** 
+         * The requested operation is to open the node indicated by
+         * {@link InHeader#nodeid}.
+         * The exact semantics of what this means
+         * will depend on the filesystem being implemented.  However,
+         * at the very least the filesystem should validate that the
+         * requested flags are valid for the indicated resource and
+         * then send a {@link OpenOut} reply.
+         * 
+         * <p> The fh field is an opaque identifier that the kernel will
+         * use to refer to this resource.  The {@link OpenOut#open_flags} field is a
+         * bit mask of any number of the flags that indicate
+         * properties of this file handle to the kernel.
+         * 
+         * @see OpenIn
+         * @see OpenOut
+         */
         OPEN(14),
         READ(15),
         WRITE(16),
+        /**
+         * This operation implements statfs(2) for this filesystem.
+         * There is no input data associated with this request.
+         * 
+         * <p> For the interpretation of these fields, see statfs(2).
+         * 
+         * @see StatfsOut
+         */
         STATFS(17),
+        /**
+         * This the converse of {@link #OPEN}.
+         * The daemon may now free any resources
+         * associated with the file handle {@link ReleaseIn#fh} as the kernel will no
+         * longer refer to it.  There is no reply data associated
+         * with this request, but a reply still needs to be issued
+         * once the request has been completely processed.
+         * 
+         * @see ReleaseIn
+         */
         RELEASE(18),
         FSYNC(20),
         SETXATTR(21),
         GETXATTR(22),
         LISTXATTR(23),
         REMOVEXATTR(24),
+        /** 
+         * The requested action is to flush any pending changes to
+         * the indicated file handle.  No reply data is expected.
+         * However, an empty reply message still needs to be issued
+         * once the flush operation is complete.
+         * 
+         * @see FlushIn
+         */
         FLUSH(25),
+        /**
+         * This is the first request sent by the kernel to the daemon.
+         * It is used to negotiate the protocol version and
+         * other filesystem parameters.  Note that the protocol
+         * version may affect the layout of any structure in the
+         * protocol (including this structure).  The daemon must thus
+         * remember the negotiated version and flags for each
+         * session.
+         * 
+         * <p> If the major version supported by the kernel is larger
+         * than that supported by the daemon, the reply shall consist
+         * of only uint32_t major (following the usual header),
+         * indicating the largest major version supported by the
+         * daemon.  The kernel will then issue a new INIT
+         * request conforming to the older version.  In the reverse
+         * case, the daemon should quietly fall back to the kernel's
+         * major version.
+         * 
+         * <p> The negotiated minor version is considered to be the
+         * minimum of the minor versions provided by the daemon and
+         * the kernel and both parties should use the protocol
+         * corresponding to said minor version.
+         * 
+         * @see InitIn
+         * @see InitOut
+         */
         INIT(26),
+        /** @see #OPEN */
         OPENDIR(27),
         READDIR(28),
+        /**
+         * This the converse of {@link #OPENDIR}.
+         * The daemon may now free any resources
+         * associated with the file handle {@link ReleaseIn#fh} as the kernel will no
+         * longer refer to it.  There is no reply data associated
+         * with this request, but a reply still needs to be issued
+         * once the request has been completely processed.
+         * 
+         * @see ReleaseIn
+         */
         RELEASEDIR(29),
         FSYNCDIR(30),
         GETLK(31),
         SETLK(32),
         SETLKW(33),
+        /**
+         * If the default_permissions mount options is not used, this
+         * request may be used for permissions checking.
+         * No reply data is expected, but errors may be indicated as usual by
+         * setting the error field in the reply header (in particular, 
+         * access denied errors may be indicated by returning -EACCES).
+         * 
+         * @see AccessIn
+         */
         ACCESS(34),
         CREATE(35),
+        /**
+         * The requested action is to cancel the pending operation
+         * indicated by {@link InterruptIn#unique}.
+         * This request requires no response.
+         * However, receipt of this message does not by itself cancel
+         * the indicated operation.  The kernel will still expect a
+         * reply to said operation (e.g., an EINTR error or a short
+         * read).  At most one {@code INTERRUPT} request will be issued
+         * for a given operation.  After issuing said operation, the
+         * kernel will wait uninterruptibly for completion of the
+         * indicated request.
+         * 
+         * @see InterruptIn
+         */
         INTERRUPT(36),
         BMAP(37),
         DESTROY(38),
@@ -413,6 +560,7 @@ public final class FuseKernel {
     public record GetattrIn (
         int     getattr_flags,
         int     dummy,
+        /** Set only if GetattrFlags.FH. */
         long    fh
     )
     { }
@@ -420,10 +568,11 @@ public final class FuseKernel {
     static int FUSE_COMPAT_ATTR_OUT_SIZE = 96;
 
     public record AttrOut (
-        long    attr_valid,	/* Cache timeout for the attributes. */
+        /** Cache timeout for the attributes. */
+        long    attr_valid,
         int     attr_valid_nsec,
         int     dummy,
-        Attr attr
+        Attr    attr
     )
     { }
 
@@ -495,8 +644,11 @@ public final class FuseKernel {
     { }
 
     public record OpenOut (
+        /** Opaque identifier that the kernel will use to refer to this resource. */
         long    fh,
+        /** Bit mask of any number of the flags that indicate properties of this file handle to the kernel. */
         int     open_flags,
+//        EnumSet<OpenFlags> open_flags,
         int     padding
     )
     { }
@@ -599,8 +751,9 @@ public final class FuseKernel {
         int     padding
     )
     { }
-
-    public record InitIn (
+    
+    /** Init request. */
+    public record InitIn ( // struct fuse_init_in
         int     major,
         int     minor,
         int     max_readahead,
@@ -613,7 +766,8 @@ public final class FuseKernel {
     static int FUSE_COMPAT_INIT_OUT_SIZE = 8;
     static int FUSE_COMPAT_22_INIT_OUT_SIZE = 24;
 
-    public record InitOut (
+    /** Init response. */
+    public record InitOut ( // struct fuse_init_out
         int     major,
         int     minor,
         int     max_readahead,
@@ -723,7 +877,10 @@ public final class FuseKernel {
     )
     { }
 
-    public record InHeader (
+    /**
+     * Every message that is read by the daemon begins with this header.
+     */
+    public record InHeader ( // struct fuse_in_header
         /** Total length of the data, including this header. */
         int     len,
         /** The kind of operation (see below). */
@@ -742,8 +899,13 @@ public final class FuseKernel {
     )
     { }
 
-    public record OutHeader (
+    /**
+     * All replies must start with this header.
+     */
+    public record OutHeader ( // struct fuse_out_header
+        /** Total length of data written to the file descriptor. */
         int     len,
+        /** Any error that occurred (0 if none). */
         int     error,
         long    unique
     )
