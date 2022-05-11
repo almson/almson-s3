@@ -1,9 +1,9 @@
 package net.almson.fuse;
 
-import java.util.EnumSet;
+import java.nio.ByteBuffer;
 
 /**
- * Converted from libfuse fuse_kernel.h
+ * Converted from linux/fuse.h with some things from libfuse fuse_kernel.h.
  * 
  * @author alex
  */
@@ -58,7 +58,27 @@ public final class FuseKernel {
         int     blksize,
         int     padding
     )
-    { }
+    {
+        public final static int SIZE = 6*8 + 10*4;
+        public void write (ByteBuffer buf) {
+            buf.putLong(ino);
+            buf.putLong(size);
+            buf.putLong(blocks);
+            buf.putLong(atime);
+            buf.putLong(mtime);
+            buf.putLong(ctime);
+            buf.putInt(atimensec);
+            buf.putInt(mtimensec);
+            buf.putInt(ctimensec);
+            buf.putInt(mode);
+            buf.putInt(nlink);
+            buf.putInt(uid);
+            buf.putInt(gid);
+            buf.putInt(rdev);
+            buf.putInt(blksize);
+            buf.putInt(padding);
+        }
+    }
 
     public record Kstatfs (
         long    blocks,
@@ -84,237 +104,229 @@ public final class FuseKernel {
     { }
 
     /**
-     * Bitmasks for SetattrIn.valid.
+     * Indicates which fields of {@link SetattrIn} are valid.
+     * Used by {@link SetattrIn#valid}.
      */
-    public enum AttrFlags {
-        MODE (1 << 0),
-        UID (1 << 1),
-        GID (1 << 2),
-        SIZE (1 << 3),
-        ATIME (1 << 4),
-        MTIME (1 << 5),
-        FH (1 << 6),
-        ATIME_NOW (1 << 7),
-        MTIME_NOW (1 << 8),
-        LOCKOWNER (1 << 9),
-        CTIME (1 << 10);
-
-        AttrFlags(int value) { this.value = value; }
-        final int value;
+    public enum AttrFlag {
+        MODE, // 0
+        UID, // 1
+        GID, // 2
+        SIZE, // 3
+        ATIME, // 4
+        MTIME, // 5
+        FH, // 6
+        ATIME_NOW, // 7
+        MTIME_NOW, // 8
+        LOCKOWNER, // 9
+        CTIME; // 10
     }
 
     /**
-     * Flags returned by the OPEN request.
+     * Indicates properties of a file handle.
+     * Used by {@link OpenOut#open_flags}.
      */
-    public enum OpenFlags {
+    public enum OpenFlag {
         /** Bypass page cache for this open file. (FOPEN_DIRECT_IO) */
-        DIRECT_IO (1 << 0),
+        DIRECT_IO, // 0
         /** Don't invalidate the data cache on open. (FOPEN_KEEP_CACHE) */
-        KEEP_CACHE (1 << 1),
+        KEEP_CACHE, // 1
         /** The file is not seekable. (FOPEN_NONSEEKABLE) */
-        NONSEEKABLE (1 << 2),
+        NONSEEKABLE, // 2
         /** Allow caching this directory. (FOPEN_CACHE_DIR) */
-        CACHE_DIR (1 << 3),
+        CACHE_DIR, // 3
         /** The file is stream-like (no file position at all). (FOPEN_STREAM) */
-        STREAM (1 << 4),
+        STREAM, // 4
         /** Don't flush data cache on close (unless {@link InitFlags#WRITEBACK_CACHE}). (FOPEN_NOFLUSH) */
-        NOFLUSH (1 << 5);
-
-        OpenFlags(int value) { this.value = value; }
-        final int value;
+        NOFLUSH; // 5
     }
 
     /**
-     * INIT request/reply flags.
+     * Indicates features supported by the kernel and the filesystem module.
+     * Used in {@link InitIn#flags} and {@link InitOut#flags}.
      */
-    public enum InitFlags {
+    public enum InitFlag {
         /** Asynchronous read requests. (FUSE_ASYNC_READ) */
-        ASYNC_READ (1 << 0),
+        ASYNC_READ, // 0
         /** Remote locking for POSIX file locks. (FUSE_POSIX_LOCKS) */
-        POSIX_LOCKS (1 << 1),
+        POSIX_LOCKS, // 1
         /** Kernel sends file handle for fstat, etc. (FUSE_FILE_OPS) */
-        FILE_OPS (1 << 2),
+        FILE_OPS, // 2
         /** Handles the O_TRUNC open flag in the filesystem. (FUSE_ATOMIC_O_TRUNC) */
-        ATOMIC_O_TRUNC (1 << 3),
+        ATOMIC_O_TRUNC, // 3
         /** Filesystem handles lookups of "." and "..". (FUSE_EXPORT_SUPPORT) */
-        EXPORT_SUPPORT (1 << 4),
+        EXPORT_SUPPORT, // 4
         /** Filesystem can handle write size larger than 4kB. (FUSE_BIG_WRITES) */
-        BIG_WRITES (1 << 5),
+        BIG_WRITES, // 5
         /** Don't apply umask to file mode on create operations. (FUSE_DONT_MASK) */
-        DONT_MASK (1 << 6),
+        DONT_MASK, // 6
         /** Kernel supports splice write on the device. (FUSE_SPLICE_WRITE) */
-        SPLICE_WRITE (1 << 7),
+        SPLICE_WRITE, // 7
         /** Kernel supports splice move on the device. (FUSE_SPLICE_MOVE) */
-        SPLICE_MOVE (1 << 8),
+        SPLICE_MOVE, // 8
         /** Kernel supports splice read on the device. (FUSE_SPLICE_READ) */
-        SPLICE_READ (1 << 9),
+        SPLICE_READ, // 9
         /** Remote locking for BSD style file locks. (FUSE_FLOCK_LOCKS) */
-        FLOCK_LOCKS (1 << 10),
+        FLOCK_LOCKS, // 10
         /** Kernel supports ioctl on directories. (FUSE_HAS_IOCTL_DIR) */
-        HAS_IOCTL_DIR (1 << 11),
+        HAS_IOCTL_DIR, // 11
         /** Automatically invalidate cached pages. (FUSE_AUTO_INVAL_DATA) */
-        AUTO_INVAL_DATA (1 << 12),
+        AUTO_INVAL_DATA, // 12
         /** Do READDIRPLUS (READDIR+LOOKUP in one). (FUSE_DO_READDIRPLUS) */
-        DO_READDIRPLUS (1 << 13),
+        DO_READDIRPLUS, // 13
         /** Adaptive readdirplus. (FUSE_READDIRPLUS_AUTO) */
-        READDIRPLUS_AUTO (1 << 14),
+        READDIRPLUS_AUTO, // 14
         /** Asynchronous direct I/O submission. (FUSE_ASYNC_DIO) */
-        ASYNC_DIO (1 << 15),
+        ASYNC_DIO, // 15
         /** Use writeback cache for buffered writes. (FUSE_WRITEBACK_CACHE) */
-        WRITEBACK_CACHE (1 << 16),
+        WRITEBACK_CACHE, // 16
         /** Kernel supports zero-message opens. (FUSE_NO_OPEN_SUPPORT) */
-        NO_OPEN_SUPPORT (1 << 17),
+        NO_OPEN_SUPPORT, // 17
         /** Allow parallel lookups and readdir. (FUSE_PARALLEL_DIROPS) */
-        PARALLEL_DIROPS (1 << 18),
+        PARALLEL_DIROPS, // 18
         /** Fs handles killing suid/sgid/cap on write/chown/trunc. (FUSE_HANDLE_KILLPRIV) */
-        HANDLE_KILLPRIV (1 << 19),
+        HANDLE_KILLPRIV, // 19
         /** Filesystem supports posix acls. (FUSE_POSIX_ACL) */
-        POSIX_ACL (1 << 20),
+        POSIX_ACL, // 20
         /** Reading the device after abort returns ECONNABORTED. (FUSE_ABORT_ERROR) */
-        ABORT_ERROR (1 << 21),
+        ABORT_ERROR, // 21
         /** Init_out.max_pages contains the max number of req pages. (FUSE_MAX_PAGES) */
-        MAX_PAGES (1 << 22),
+        MAX_PAGES, // 22
         /** Cache {@link Opcode#READLINK} responses. (FUSE_CACHE_SYMLINKS) */
-        CACHE_SYMLINKS (1 << 23),
+        CACHE_SYMLINKS, // 23
         /** Kernel supports zero-message opendir. (FUSE_NO_OPENDIR_SUPPORT) */
-        NO_OPENDIR_SUPPORT (1 << 24),
+        NO_OPENDIR_SUPPORT, // 24
         /** Only invalidate cached pages on explicit request. (FUSE_EXPLICIT_INVAL_DATA) */
-        EXPLICIT_INVAL_DATA (1 << 25),
-        /** (FUSE_MAP_ALIGNMENT) */
-        MAP_ALIGNMENT (1 << 26),
-        /** (FUSE_SUBMOUNTS) */
-        SUBMOUNTS (1 << 27),
-        /** (FUSE_HANDLE_KILLPRIV_V2) */
-        HANDLE_KILLPRIV_V2 (1 << 28),
-        /** (FUSE_SETXATTR_EXT) */
-        SETXATTR_EXT (1 << 29),
+        EXPLICIT_INVAL_DATA, // 25
+        /** {@link InitOut#map_alignment} contains log2(byte alignment) for foffset and moffset fields in struct fuse_setupmapping_out and fuse_removemapping_one. (FUSE_MAP_ALIGNMENT) */
+        MAP_ALIGNMENT, // 26
+        /** Kernel supports auto-mounting directory submounts. (FUSE_SUBMOUNTS) */
+        SUBMOUNTS, // 27
+        /** 
+         * Fs kills suid/sgid/cap on write/chown/trunc.
+         * Upon write/truncate suid/sgid is only killed if caller
+         * does not have CAP_FSETID. Additionally upon
+         * write/truncate sgid is killed only if file has group
+         * execute permission. (Same as Linux VFS behavior). 
+         * (FUSE_HANDLE_KILLPRIV_V2) 
+         */
+        HANDLE_KILLPRIV_V2, // 28
+        /** Server supports extended {@link SetxattrIn}. (FUSE_SETXATTR_EXT) */
+        SETXATTR_EXT, // 29
         /** (FUSE_INIT_EXT) */
-        INIT_EXT (1 << 30),
+        INIT_EXT, // 30
         /** (FUSE_INIT_RESERVED) */
-        INIT_RESERVED (1 << 31),
-        // bits 32..63 get shifted down 32 bits into the flags2 field.
+        INIT_RESERVED; // 31
+    }
+    
+    /**
+     * Indicates features supported by the kernel and the filesystem module.
+     * Used in {@link InitIn#flags2} and {@link InitOut#flags2}.
+     */
+    public enum InitFlag2 {
         /** (FUSE_SECURITY_CTX) */
-        SECURITY_CTX (1L << 32),
+        SECURITY_CTX, // 0
         /** (FUSE_HAS_INODE_DAX) */
-        HAS_INODE_DAX (1L << 33);
-
-        InitFlags(long value) { this.value = value; }
-        final long value;
+        HAS_INODE_DAX; // 1
     }
 
     /**
-     * CUSE_INIT request/reply flags.
+     * Indicates features supported by the kernel and the filesystem module.
+     * Used in {@link CuseInitIn#flags} and {@link CuseInitOut#flags}.
      */
-    public enum CuseInitFlags {
+    public enum CuseInitFlag {
         /** Use unrestricted ioctl. (CUSE_UNRESTRICTED_IOCTL) */
-        UNRESTRICTED_IOCTL (1 << 0);
-
-        CuseInitFlags(int value) { this.value = value; }
-        final int value;
+        UNRESTRICTED_IOCTL; // 0
     }
 
     /**
-     * RELEASE flags.
+     * Indicates parameters of a RELEASE request.
+     * Used in {@link ReleaseIn#release_flags}.
      */
-    public enum ReleaseFlags {
+    public enum ReleaseFlag {
         /** (FUSE_RELEASE_FLUSH) */
-        FLUSH (1 << 0),
+        FLUSH, // 0
         /** (FUSE_RELEASE_FLOCK_UNLOCK) */
-        FLOCK_UNLOCK (1 << 1);
-
-        ReleaseFlags(int value) { this.value = value; }
-        final int value;
+        FLOCK_UNLOCK; // 1
     }
 
     /**
-     * GETATTR flags.
+     * Indicates parameters of a GETATTR request.
+     * Used in {@link GetattrIn#flags}.
      */
-    public enum GetattrFlags {
+    public enum GetattrFlag {
         /** Use {@link GetattrIn#fh} instead of {@link InHeader#nodeid}. */
-        FH (1 << 0);
-
-        GetattrFlags(int value) { this.value = value; }
-        final int value;
+        FH; // 0
     }
 
     /**
-     * LOCK flags.
+     * Uncertain.
+     * Possibly, indicates parameters of a GETLK request.
+     * Unused.
      */
-    public enum LockFlags {
-        FLOCK (1 << 0);
-
-        LockFlags(int value) { this.value = value; }
-        final int value;
+    public enum LkFlag {
+        FLOCK; // 0
     }
 
     /**
-     * WRITE flags.
+     * Indicates parameters of a WRITE request.
+     * Used in {@link WriteIn#flags}.
      */
-    public enum WriteFlags {
-        /** FUSE_WRITE_CACHE: delayed write from page cache, file handle is guessed. */
-        CACHE (1 << 0),
-        /** FUSE_WRITE_LOCKOWNER: lock_owner field is valid. */
-        LOCKOWNER (1 << 1),
-        /** FUSE_WRITE_KILL_PRIV: kill suid and sgid bits. */
-        KILL_PRIV (1 << 2);
-
-        WriteFlags(int value) { this.value = value; }
-        final int value;
+    public enum WriteFlag {
+        /** Delayed write from page cache, file handle is guessed. (FUSE_WRITE_CACHE) */
+        CACHE, // 0
+        /** lock_owner field is valid. (FUSE_WRITE_LOCKOWNER) */
+        LOCKOWNER, // 1
+        /** Kill suid and sgid bits. (FUSE_WRITE_KILL_SUIDGID, FUSE_WRITE_KILL_PRIV) */
+        KILL_SUIDGID; // 2
     }
 
     /**
-     * READ flags.
+     * Indicates parameters of a READ request.
+     * Used in {@link ReadIn#flags}.
      */
-    public enum ReadFlags {
-        LOCKOWNER (1 << 1);
-
-        ReadFlags(int value) { this.value = value; }
-        final int value;
+    public enum ReadFlag {
+        RESERVED, // 0
+        LOCKOWNER; // 1
     }
 
     /**
-     * IOCTL flags.
+     * Indicates parameters of IOCTL requests and responses.
+     * Used in {@link IoctlIn#flags} and {@link IoctlOut#flags}.
      */
-    public enum IoctlFlags {
+    public enum IoctlFlag {
         /** 32bit compat ioctl on 64bit machine. */
-        COMPAT (1 << 0),
+        COMPAT, // 0
         /** Not restricted to well-formed ioctls, retry allowed. */
-        UNRESTRICTED (1 << 1),
+        UNRESTRICTED, // 1
         /** Retry with new iovecs. */
-        RETRY (1 << 2),
+        RETRY, // 2
         /** 32bit ioctl. */
-        _32BIT (1 << 3),
+        _32BIT, // 3
         /** Is a directory. */
-        DIR (1 << 4),
+        DIR, // 4
         /** x32 compat ioctl on 64bit machine (64bit time_t). */
-        COMPAT_X32 (1 << 5),
-        /** Maximum of in_iovecs + out_iovecs. */
-        MAX_IOV (256);
-
-        IoctlFlags(int value) { this.value = value; }
-        final int value;
+        COMPAT_X32; // 5
     }
+    
+    /** Maximum of in_iovecs + out_iovecs. */
+    public static final int FUSE_IOCTL_MAX_IOV = 256;
 
     /**
-     * POLL flags.
+     * Indicates parameters of a POLL request.
+     * Used in {@link PollIn#flags}.
      */
-    public enum PollFlags {
+    public enum PollFlag {
         /** Request poll notify. */
-        SCHEDULE_NOTIFY (1 << 0);
-
-        PollFlags(int value) { this.value = value; }
-        final int value;
+        SCHEDULE_NOTIFY; // 0
     }
 
     /**
-     * FSYNC flags.
+     * Indicates parameters of an FSYNC request.
+     * Used in {@link FsyncIn#flags}.
      */
-    public enum FsyncFlags {
+    public enum FsyncFlag {
         /** Sync data only, not metadata. */
-        FUSE_FSYNC_FDATASYNC (1 << 0);
-
-        FsyncFlags(int value) { this.value = value; }
-        final int value; 
+        FUSE_FSYNC_FDATASYNC; // 0
     }
 
     enum Opcode {
@@ -498,13 +510,42 @@ public final class FuseKernel {
         RENAME2(45),
         LSEEK(46),
         COPY_FILE_RANGE(47),
+        FUSE_REMOVEMAPPING(49),
+        FUSE_SYNCFS(50),
         /**
          * CUSE specific operations.
          */
-        CUSE_INIT(4096);
+        CUSE_INIT(4096),
 
+        /** Reserved opcodes: helpful to detect structure endian-ness. */
+        CUSE_INIT_BSWAP_RESERVED(1048576),	/* CUSE_INIT << 8 */
+        FUSE_INIT_BSWAP_RESERVED(436207616);	/* FUSE_INIT << 24 */;
+        
         Opcode(int value) { this.value = value; }
         final int value;
+
+        static final Opcode[] table = new Opcode[51];
+        static {
+            for (var opcode : values())
+                switch (opcode) {
+                    case CUSE_INIT, CUSE_INIT_BSWAP_RESERVED, FUSE_INIT_BSWAP_RESERVED -> {
+                        continue;
+                    }
+                    default -> {
+                        table[opcode.value] = opcode;
+                    }
+                }
+        }
+        
+        /** Get Opcode instance corresponding to protocol value. */
+        public static Opcode of(int intValue) {
+            return switch (intValue) {
+                case 4096 -> Opcode.CUSE_INIT;
+                case 1048576 -> Opcode.CUSE_INIT_BSWAP_RESERVED;
+                case 436207616 -> Opcode.FUSE_INIT_BSWAP_RESERVED;
+                default -> table[intValue];
+            };
+        }
     };
 
     enum NotifyCode {
@@ -536,7 +577,7 @@ public final class FuseKernel {
         long    attr_valid,   
         int     entry_valid_nsec,
         int     attr_valid_nsec,
-        Attr attr
+        Attr    attr
     )
     { }
 
@@ -558,12 +599,19 @@ public final class FuseKernel {
     { }
 
     public record GetattrIn (
-        int     getattr_flags,
+        FlagSet<GetattrFlag> flags,
         int     dummy,
         /** Set only if GetattrFlags.FH. */
         long    fh
     )
-    { }
+    {
+        private GetattrIn(ByteBuffer buf) {
+            this (FlagSet.of(buf.getInt(), GetattrFlag.class), buf.getInt(), buf.getLong());
+            assert buf.remaining() == 0;
+        }
+        public static int SIZE = 16;
+        public static GetattrIn read(ByteBuffer buf) { return new GetattrIn(buf); }
+    }
 
     static int FUSE_COMPAT_ATTR_OUT_SIZE = 96;
 
@@ -574,7 +622,15 @@ public final class FuseKernel {
         int     dummy,
         Attr    attr
     )
-    { }
+    {
+        public final static int SIZE = 16 + Attr.SIZE;
+        public void write (ByteBuffer buf) {
+            buf.putLong(attr_valid);
+            buf.putInt(attr_valid_nsec);
+            buf.putInt(dummy);
+            attr.write(buf);
+        }
+    }
 
     static int FUSE_COMPAT_MKNOD_IN_SIZE = 8;
 
@@ -610,7 +666,7 @@ public final class FuseKernel {
     { }
 
     public record SetattrIn (
-        int     valid,
+        FlagSet<AttrFlag> valid,
         int     padding,
         long    fh,
         long    size,
@@ -633,7 +689,14 @@ public final class FuseKernel {
         int     flags,
         int     unused
     )
-    { }
+    {
+        private OpenIn(ByteBuffer buf) {
+            this (buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+        public static int SIZE = 8;
+        public static OpenIn read(ByteBuffer buf) { return new OpenIn(buf); }
+    }
 
     public record CreateIn (
         int     flags,
@@ -647,17 +710,22 @@ public final class FuseKernel {
         /** Opaque identifier that the kernel will use to refer to this resource. */
         long    fh,
         /** Bit mask of any number of the flags that indicate properties of this file handle to the kernel. */
-        int     open_flags,
-//        EnumSet<OpenFlags> open_flags,
+        FlagSet<OpenFlag> open_flags,
         int     padding
     )
-    { }
+    {
+        public final static int SIZE = 16;
+        public void write (ByteBuffer buf) {
+            buf.putLong(fh);
+            buf.putInt(open_flags.intValue());
+            buf.putInt(padding);
+        }
+    }
 
     public record ReleaseIn (
         long    fh,
         int     flags,
-//        EnumSet<ReleaseFlags>     flags,
-        int     release_flags,
+        FlagSet<ReleaseFlag> release_flags,
         long    lock_owner
     )
     { }
@@ -676,7 +744,7 @@ public final class FuseKernel {
         int     size,
         int     read_flags,
         long    lock_owner,
-        int     flags,
+        FlagSet<ReadFlag> flags,
         int     padding
     )
     { }
@@ -689,7 +757,7 @@ public final class FuseKernel {
         int     size,
         int     write_flags,
         long    lock_owner,
-        int     flags,
+        FlagSet<WriteFlag> flags,
         int     padding
     )
     { }
@@ -709,7 +777,7 @@ public final class FuseKernel {
 
     public record FsyncIn (
         long    fh,
-        int     fsync_flags,
+        FlagSet<FsyncFlag> flags,
         int     padding
     )
     { }
@@ -757,11 +825,18 @@ public final class FuseKernel {
         int     major,
         int     minor,
         int     max_readahead,
-        int     flags,
-        int     flags2
+        FlagSet<InitFlag> flags
+//        FlagSet<InitFlag2> flags2
 //        int     unused[11]
     )
-    { }
+    {
+        public static int SIZE = 16;
+        private InitIn(ByteBuffer buf) {
+            this (buf.getInt(), buf.getInt(), buf.getInt(), FlagSet.of(buf.getInt(), InitFlag.class));
+            assert buf.remaining() == 0;
+        }
+        public static InitIn read(ByteBuffer buf) { return new InitIn(buf); }
+    }
 
     static int FUSE_COMPAT_INIT_OUT_SIZE = 8;
     static int FUSE_COMPAT_22_INIT_OUT_SIZE = 24;
@@ -771,17 +846,32 @@ public final class FuseKernel {
         int     major,
         int     minor,
         int     max_readahead,
-        int     flags,
+        FlagSet<InitFlag> flags,
         short   max_background,
         short   congestion_threshold,
         int     max_write,
         int     time_gran,
         short   max_pages,
-        short   map_alignment,
-        int     flags2
+        short   map_alignment
+//        FlagSet<InitFlag2> flags2
 //        int     unused[7]
     )
-    { }
+    {
+        public final static int SIZE = 8*4;
+        public void write (ByteBuffer buf) {
+            buf.putInt(major);
+            buf.putInt(minor);
+            buf.putInt(max_readahead);
+            buf.putInt(flags.intValue());
+            buf.putShort(max_background);
+            buf.putShort(congestion_threshold);
+            buf.putInt(max_write);
+            buf.putInt(time_gran);
+            buf.putShort(max_pages);
+            buf.putShort(map_alignment);
+//            buf.putInt(flags2.intValue());
+        }
+    }
 
     static int CUSE_INIT_INFO_MAX = 4096;
 
@@ -789,7 +879,7 @@ public final class FuseKernel {
         int     major,
         int     minor,
         int     unused,
-        int     flags
+        FlagSet<CuseInitFlag> flags
     )
     { }
 
@@ -797,7 +887,7 @@ public final class FuseKernel {
         int     major,
         int     minor,
         int     unused,
-        int     flags,
+        FlagSet<CuseInitFlag> flags,
         int     max_read,
         int     max_write,
         /** chardev major. */
@@ -827,7 +917,7 @@ public final class FuseKernel {
 
     public record IoctlIn (
         long    fh,
-        int     flags,
+        FlagSet<IoctlFlag> flags,
         int     cmd,
         long    arg,
         int     in_size,
@@ -843,7 +933,7 @@ public final class FuseKernel {
 
     public record IoctlOut (
         int     result,
-        int     flags,
+        FlagSet<IoctlFlag> flags,
         int     in_iovs,
         int     out_iovs
     )
@@ -852,7 +942,7 @@ public final class FuseKernel {
     public record PollIn (
         long    fh,
         long    kh,
-        int     flags,
+        FlagSet<PollFlag> flags,
         int     events
     )
     { }
@@ -884,7 +974,7 @@ public final class FuseKernel {
         /** Total length of the data, including this header. */
         int     len,
         /** The kind of operation (see below). */
-        int     opcode,
+        Opcode  opcode,
         /** A unique identifier for this request. */
         long    unique,
         /** ID of the filesystem object being operated on. */
@@ -897,7 +987,15 @@ public final class FuseKernel {
         int     pid,
         int     padding
     )
-    { }
+    {
+        public final static int SIZE = 40;
+        private InHeader(ByteBuffer buf) {
+            this (buf.getInt(), Opcode.of(buf.getInt()), buf.getLong(), buf.getLong()
+                , buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
+            assert buf.remaining() == len - SIZE;
+        }
+        public static InHeader read(ByteBuffer buf) { return new InHeader(buf); }
+    }
 
     /**
      * All replies must start with this header.
@@ -909,7 +1007,14 @@ public final class FuseKernel {
         int     error,
         long    unique
     )
-    { }
+    {
+        public static int SIZE = 16;
+        public void write (ByteBuffer buf) {
+            buf.putInt(len);
+            buf.putInt(error);
+            buf.putLong(unique);
+        }
+    }
 
     public record Dirent (
         long    ino,

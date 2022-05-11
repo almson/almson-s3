@@ -1,11 +1,14 @@
 package net.almson.s3;
 
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
-import jnr.ffi.Platform;
+import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.almson.fuse.Fuse;
+import net.almson.fuse.FuseException;
+import net.almson.fuse.FuseMountException;
+import net.almson.fuse.FuseUnmountedException;
 
 @Slf4j
 public class App {
@@ -23,22 +26,59 @@ public class App {
 //        log.info("Application ends");
 //    }
     
+//    public static void main(String[] args) {
+//        if (args.length < 2) {
+//            log.error("Usage: almson-s3 <bucket> <mount point> [<fuse options>]");
+//            System.exit(-1);
+//        }
+//        
+//        var bucket = args[0];
+//        var path = args[1];
+//        var fuseArgs = Arrays.copyOfRange (args, 2, args.length);
+//        
+////        var fuse = new S3Fuse(bucket);
+//        var fuse = new MemoryFS();
+//        try {
+////            fuse.mount(Paths.get(path), true, true, fuseArgs);
+//            fuse.mount(Paths.get(path), true, false, fuseArgs);
+//        } finally {
+//            fuse.umount();
+//        }
+//    }
+    
     public static void main(String[] args) {
-        if (args.length < 2) {
-            log.error("Usage: almson-s3 <bucket> <mount point> [<fuse options>]");
+        log.debug("args: {}", Arrays.toString(args));
+        
+        if (!(args.length == 2 || args.length == 4 && Objects.equals (args[2], "-o"))) {
+            log.error("Usage: almson-s3 <bucket> <mount point> -o [<options>]");
             System.exit(-1);
         }
         
         var bucket = args[0];
-        var path = args[1];
-        var fuseArgs = Arrays.copyOfRange (args, 2, args.length);
+        var mountPath = Path.of(args[1]);
+        var opts = args.length == 4 ? args[3] : "";
         
-        var fuse = new S3Fuse(bucket);
+        Fuse fuse;
         try {
-            fuse.mount(Paths.get(path), true, true, fuseArgs);
-//            fuse.mount(Paths.get(path), true, false, fuseArgs);
-        } finally {
-            fuse.umount();
+            fuse = new Fuse(bucket, "almson-s3");
+            fuse.mount(mountPath, opts);
+            fuse.runEventLoop();
+        }
+        catch (FuseMountException e) {
+            log.error ("Could not mount", e);
+        }
+        catch (FuseUnmountedException e) {
+            log.info ("Filesystem has been unmounted");
+        }
+        catch (FuseException e) {
+            log.error ("Error", e);
+        }
+//        catch (FuseException e) {
+//            log.error ("Fuse error", e);
+//        }
+        finally {
+//            fuse.unmount();
+//            log.info ("Filesystem has been unmounted");
         }
     }
 }
