@@ -14,7 +14,7 @@ import java.util.EnumSet;
 import jnr.constants.platform.Errno;
 import jnr.constants.platform.LastError;
 import lombok.extern.slf4j.Slf4j;
-import net.almson.fuse.FuseKernel.*;
+import net.almson.fuse.FuseProtocol.*;
 import ru.serce.jnrfuse.struct.FileStat;
 
 /**
@@ -110,7 +110,7 @@ public class Fuse {
             
             buffer.flip();
 
-            var requestHeader = FuseKernel.InHeader.read(buffer);
+            var requestHeader = FuseProtocol.InHeader.read(buffer);
             log.debug(requestHeader.toString());
 
             switch (requestHeader.opcode()) {
@@ -124,7 +124,7 @@ public class Fuse {
                     log.debug(responseHeader.toString());
                     responseHeader.write(buffer);
                     var response = new InitOut
-                            (FuseKernel.KERNEL_VERSION, FuseKernel.KERNEL_MINOR_VERSION
+                            (FuseProtocol.VERSION, FuseProtocol.MINOR_VERSION
                             , MAX_PAGES*PAGE_SIZE
                             , FlagSet.none()
                             , (short)0
@@ -214,7 +214,7 @@ public class Fuse {
       private void
     fuseRead (ByteBuffer buf) throws FuseException {
         try {
-            var toRead = FuseKernel.InHeader.SIZE;
+            var toRead = FuseProtocol.InHeader.SIZE;
             var read = fuse.read(buf);
             if (read == -1)
                 // Should we expect this?

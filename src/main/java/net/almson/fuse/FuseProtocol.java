@@ -7,7 +7,7 @@ import java.nio.ByteBuffer;
  * 
  * @author alex
  */
-public final class FuseKernel {
+public final class FuseProtocol {
     /*
      * Version negotiation:
      *
@@ -29,10 +29,10 @@ public final class FuseKernel {
      */
 
     /** Version number of this interface. */
-    static int KERNEL_VERSION = 7;
+    static int VERSION = 7;
 
     /** Minor version number of this interface. */
-    static int KERNEL_MINOR_VERSION = 31;
+    static int MINOR_VERSION = 31;
 
     /** The node ID of the root inode. */
     static int ROOT_ID = 1;
