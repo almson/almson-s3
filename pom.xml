@@ -171,11 +171,22 @@
                                         --verbose
                                         --no-fallback
                                         --initialize-at-build-time=org.slf4j
+                                        --initialize-at-run-time=com.sun.jna
+                                        -H:+JNI -H:JNIConfigurationFiles=native-image-conf/jni.json
+                                        -H:ReflectionConfigurationFiles=native-image-conf/reflect.json
+                                        -H:DynamicProxyConfigurationFiles=native-image-conf/proxy.json
+                                        -H:ResourceConfigurationFiles=native-image-conf/resource.json
                                     </buildArgs>
                                 </buildArgs>
                             </configuration>
                         </plugin>
                 </plugins>
+                <resources>
+                    <resource>	
+                        <directory>src/main/resources/native-image-conf</directory>
+                        <targetPath>${project.build.directory}/native-image-conf</targetPath>
+                    </resource>
+                </resources>
             </build>
         </profile>
     </profiles>
