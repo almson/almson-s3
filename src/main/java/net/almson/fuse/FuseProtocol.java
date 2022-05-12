@@ -483,6 +483,15 @@ public final class FuseProtocol {
          * @see AccessIn
          */
         ACCESS(34),
+        /**
+         * Creates and opens a file.
+         * Response consists of {@link EntryOut} and {@link OpenOut}.
+         * Optional operation. If not supported, return -ENOSYS
+         * and it won't be attempted again.
+         * 
+         * @see EntryOut
+         * @see OpenOut
+         */
         CREATE(35),
         /**
          * The requested action is to cancel the pending operation
@@ -579,12 +588,30 @@ public final class FuseProtocol {
         int     attr_valid_nsec,
         Attr    attr
     )
-    { }
+    {
+        public final static int SIZE = 4*8 + 2*4 + Attr.SIZE;
+        public void write (ByteBuffer buf) {
+            buf.putLong(nodeid);
+            buf.putLong(generation);
+            buf.putLong(entry_valid);
+            buf.putLong(attr_valid);
+            buf.putInt(entry_valid_nsec);
+            buf.putInt(attr_valid_nsec);
+            attr.write(buf);
+        }
+    }
 
     public record ForgetIn (
         long    nlookup
     )
-    { }
+    {
+        public static int SIZE = 16;
+        private ForgetIn(ByteBuffer buf) {
+            this (buf.getLong());
+            assert buf.remaining() == 0;
+        }
+        public static ForgetIn read(ByteBuffer buf) { return new ForgetIn(buf); }
+    }
 
     public record ForgetOne (
         long    nodeid,
@@ -605,11 +632,11 @@ public final class FuseProtocol {
         long    fh
     )
     {
+        public static int SIZE = 16;
         private GetattrIn(ByteBuffer buf) {
             this (FlagSet.of(buf.getInt(), GetattrFlag.class), buf.getInt(), buf.getLong());
             assert buf.remaining() == 0;
         }
-        public static int SIZE = 16;
         public static GetattrIn read(ByteBuffer buf) { return new GetattrIn(buf); }
     }
 
@@ -640,7 +667,14 @@ public final class FuseProtocol {
         int     umask,
         int     padding
     )
-    { }
+    {
+        public static int SIZE = 16;
+        private MknodIn(ByteBuffer buf) {
+            this (buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
+            assert buf.remaining() != 0;
+        }
+        public static MknodIn read(ByteBuffer buf) { return new MknodIn(buf); }
+    }
 
     public record MkdirIn (
         int     mode,
@@ -690,11 +724,11 @@ public final class FuseProtocol {
         int     unused
     )
     {
+        public static int SIZE = 8;
         private OpenIn(ByteBuffer buf) {
             this (buf.getInt(), buf.getInt());
             assert buf.remaining() == 0;
         }
-        public static int SIZE = 8;
         public static OpenIn read(ByteBuffer buf) { return new OpenIn(buf); }
     }
 
@@ -704,7 +738,14 @@ public final class FuseProtocol {
         int     umask,
         int     padding
     )
-    { }
+    {
+        public static int SIZE = 8;
+        private CreateIn(ByteBuffer buf) {
+            this (buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
+            assert buf.remaining() != 0;
+        }
+        public static CreateIn read(ByteBuffer buf) { return new CreateIn(buf); }
+    }
 
     public record OpenOut (
         /** Opaque identifier that the kernel will use to refer to this resource. */

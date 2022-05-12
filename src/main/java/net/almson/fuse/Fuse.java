@@ -6,13 +6,11 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.EnumSet;
 import jnr.constants.platform.Errno;
-import jnr.constants.platform.LastError;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FuseProtocol.*;
 import ru.serce.jnrfuse.struct.FileStat;
@@ -42,16 +40,16 @@ public class Fuse {
     }
     
     private interface CStdLib extends Library {
+        int getuid();
+        int getgid();
+        int mount(String fsName, String mountPath, String type, long flags, String options);
         int syscall(int number, Object... args);
     }
     
     static final Path FUSE_DEVICE_PATH = Path.of("/dev/fuse");
     static final int PAGE_SIZE = 4096; // need to dynamically fetch
     static final short MAX_PAGES = 32;
-    static final int GETUID_SYSCALL = 102;
-    static final int GETGID_SYSCALL = 104;
-    static final int MOUNT_SYSCALL = 165;
-    static final int UMOUNT_SYSCALL = 166;
+    static final Charset FILENAME_CHARSET = Charset.forName(System.getProperty("sun.jnu.encoding"));
     
     private final String fsName;
     private final String fsSubtype;
@@ -85,13 +83,13 @@ public class Fuse {
       private void
     mountNatively(long fd, Path mountPoint, String... kernelOptions) throws FuseMountException {
         CStdLib c = (CStdLib)Native.load(CStdLib.class);
-        int uid = c.syscall(GETUID_SYSCALL);
-        int gid = c.syscall(GETGID_SYSCALL);
+        int uid = c.getuid();
+        int gid = c.getgid();
         Object[] args = { fsName, mountPoint.toString(), "fuse."+fsSubtype
-                , 0x6 // NOSUID, NODEV
+                , 0x6L // NOSUID, NODEV
                 ,  "fd="+fd+",user_id="+uid+",group_id="+gid+","+String.join(",", kernelOptions) };
-        log.debug("Calling mount syscall("+MOUNT_SYSCALL+", {}, {}, {}, {}, {})", args);
-        int res = c.syscall(MOUNT_SYSCALL, args);
+        log.debug("Calling mount({}, {}, {}, {}, {})", args);
+        int res = c.mount((String)args[0], (String)args[1], (String)args[2], (long)args[3], (String)args[4]);
         if (res != 0) {
             var errno = Errno.valueOf(Native.getLastError());
             throw FuseMountException.ofErrno(errno);
@@ -104,9 +102,9 @@ public class Fuse {
         var run = true;
         while (run)
         {
+            log.debug("---");
             buffer.clear();
             fuseRead (buffer);
-            log.debug("Read from /dev/fuse {} bytes", buffer.position());
             
             buffer.flip();
 
@@ -196,17 +194,92 @@ public class Fuse {
 //                    log.debug(response.toString());
 //                    response.write(buffer);
 //                }
+                case LOOKUP -> {
+                    var requestPayload = new byte[buffer.remaining()];
+                    buffer.get(requestPayload);
+                    var path = new String(requestPayload, FILENAME_CHARSET);
+                    log.debug("Path: " + path);
+                    
+                    buffer.clear();
+                    
+                    var responseHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOENT.value(), requestHeader.unique());
+                    log.debug(responseHeader.toString());
+                    responseHeader.write(buffer);
+                    
+//                    var responseHeader = new OutHeader(OutHeader.SIZE + EntryOut.SIZE, 0, requestHeader.unique());
+//                    log.debug(responseHeader.toString());
+//                    responseHeader.write(buffer);
+//                    var response = new EntryOut
+//                            (requestHeader.nodeid()
+//                            , 1
+//                            , 0, 0, 0, 0
+//                            , new Attr
+//                                (2, 0, 0, 0, 0, 0, 0, 0, 0
+//                                , PAGE_SIZE
+//                                , 2, 1, 1, 1, 512, 0));
+//                    log.debug(response.toString());
+//                    response.write(buffer);
+                }
+                case CREATE -> {
+                    var request = CreateIn.read(buffer);
+                    log.debug(request.toString());
+                    var requestPayload = new byte[buffer.remaining()];
+                    buffer.get(requestPayload);
+                    var path = new String(requestPayload, FILENAME_CHARSET);
+                    log.debug("Path: " + path);
+                    
+                    buffer.clear();
+                    
+                    var responseHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOSYS.value(), requestHeader.unique());
+                    log.debug(responseHeader.toString());
+                    responseHeader.write(buffer);
+                    
+                    // Should return EntryOut and OpenOut
+                }
+                case MKNOD -> {
+                    var request = MknodIn.read(buffer);
+                    log.debug(request.toString());
+                    var requestPayload = new byte[buffer.remaining()];
+                    buffer.get(requestPayload);
+                    var path = new String(requestPayload, FILENAME_CHARSET);
+                    log.debug("Path: " + path);
+                    
+                    buffer.clear();
+                    
+                    var responseHeader = new OutHeader(OutHeader.SIZE + EntryOut.SIZE, 0, requestHeader.unique());
+                    log.debug(responseHeader.toString());
+                    responseHeader.write(buffer);
+                    var response = new EntryOut
+                            (requestHeader.nodeid()
+                            , 1
+                            , 0, 0, 0, 0
+                            , new Attr
+                                (2, 0, 1, 0, 0, 0, 0, 0, 0
+                                , request.mode()
+                                , 1, 1, 1, request.rdev(), 512, 0));
+                    log.debug(response.toString());
+                    response.write(buffer);
+                }
+                case FORGET -> {
+                    var request = ForgetIn.read(buffer);
+                    log.debug(request.toString());
+                    
+                    buffer.clear();
+                    
+                    var responseHeader = new OutHeader(OutHeader.SIZE, 0, requestHeader.unique());
+                    log.debug(responseHeader.toString());
+                    responseHeader.write(buffer);
+                }
                 default -> {
                     buffer.clear();
                         
-                    var outHeader = new OutHeader(OutHeader.SIZE, Errno.ENOSYS.value(), requestHeader.unique());
+                    var outHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOSYS.value(), requestHeader.unique());
                     log.debug(outHeader.toString());
                     outHeader.write(buffer);
                 }
             }
 
             buffer.flip();
-            log.debug("Writing to /dev/fuse {} bytes", buffer.remaining());
             fuseWrite(buffer);
         }
     }
@@ -214,14 +287,11 @@ public class Fuse {
       private void
     fuseRead (ByteBuffer buf) throws FuseException {
         try {
-            var toRead = FuseProtocol.InHeader.SIZE;
             var read = fuse.read(buf);
             if (read == -1)
                 // Should we expect this?
                 throw new AssertionError("Received End-of-Stream when reading /dev/fuse");
-            else if (read < toRead)
-                // Should we expect this?
-                throw new AssertionError("Didn't read full message");
+            log.trace("Read from /dev/fuse {} bytes", buffer.position());
         } 
         catch (IOException e) { 
             throw FuseException.of(e);
@@ -231,6 +301,7 @@ public class Fuse {
       private void
     fuseWrite (ByteBuffer buf) throws FuseException {
         try {
+            log.trace("Writing to /dev/fuse {} bytes", buffer.remaining());
             var toWrite = buf.remaining();
             var wrote = fuse.write(buf);
             if (wrote == -1)
@@ -238,7 +309,7 @@ public class Fuse {
                 throw new AssertionError("Received End-of-Stream when writing /dev/fuse");
             else if (wrote < toWrite)
                 // Should we expect this?
-                throw new AssertionError("Didn't write full message");
+                throw new AssertionError("Didn't write full message. Wrote " + wrote + " of " + toWrite);
         } 
         catch (IOException e) { 
             throw FuseException.of(e);
