@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
-import net.almson.fuse.Fuse;
+import net.almson.fuse.FuseFS;
 import net.almson.fuse.FuseException;
 import net.almson.fuse.FuseMountException;
 import net.almson.fuse.FuseUnmountException;
@@ -58,7 +58,7 @@ public class App {
         var mountPath = Path.of(args[1]);
         var opts = args.length == 4 ? args[3] : "";
         
-        Fuse fuse = null;
+        FuseFS fuse = null;
         try {
             fuse = new net.almson.fuse.examples.MemoryFS(bucket, "almson-s3");
             fuse.mount(mountPath, opts);
@@ -77,7 +77,7 @@ public class App {
         unmount(fuse);
     }
     
-    static void unmount(Fuse fuse) {
+    static void unmount(FuseFS fuse) {
         try {
             if (fuse != null)
                 fuse.unmount();

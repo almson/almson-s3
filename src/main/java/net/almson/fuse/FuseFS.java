@@ -26,14 +26,14 @@ import net.almson.util.Tuple;
  * @author alex
  */
 @Slf4j
-public abstract class Fuse {
+public abstract class FuseFS {
         
     /**
      * 
      * @param fsName descriptive name to use as mount source
      * @param fsSubtype descriptive name for the filesystem type
      */
-    protected Fuse(String fsName, String fsSubtype) {
+    protected FuseFS(String fsName, String fsSubtype) {
 //        assert fsName.matches("[a-zA-Z0-9-]+");
 //        assert fsSubtype.matches("[a-zA-Z0-9-]+");
         if (!fsName.matches("[a-zA-Z0-9-]+"))
@@ -75,6 +75,9 @@ public abstract class Fuse {
     
       public void
     mount(Path mountPath, String options) throws FuseMountException {
+        if (fuse != null)
+            throw new FuseMountException("Already mounted");
+        
         this.mountPath = mountPath;
         
         long fuseFd = openDevFuse();
@@ -91,6 +94,7 @@ public abstract class Fuse {
     unmount() throws FuseUnmountException {
         closeDevFuse();
         unmountNatively (mountPath);
+        fuse = null;
     }
     
       private long

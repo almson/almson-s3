@@ -6,7 +6,7 @@ import net.almson.fuse.FuseProtocol.*;
  *
  * @author alex
  */
-public abstract class AbstractFuseFS extends Fuse {
+public abstract class AbstractFuseFS extends FuseFS {
     
     protected AbstractFuseFS (String fsName, String fsSubtype) {
         super(fsName, fsSubtype);
