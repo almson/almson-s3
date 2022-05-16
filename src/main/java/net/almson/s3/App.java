@@ -1,13 +1,13 @@
 package net.almson.s3;
 
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.Fuse;
 import net.almson.fuse.FuseException;
 import net.almson.fuse.FuseMountException;
+import net.almson.fuse.FuseUnmountException;
 import net.almson.fuse.FuseUnmountedException;
 
 @Slf4j
@@ -39,8 +39,8 @@ public class App {
 ////        var fuse = new S3Fuse(bucket);
 //        var fuse = new MemoryFS();
 //        try {
-////            fuse.mount(Paths.get(path), true, true, fuseArgs);
-//            fuse.mount(Paths.get(path), true, false, fuseArgs);
+////            fuse.mount(Path.get(path), true, true, fuseArgs);
+//            fuse.mount(Path.get(path), true, false, fuseArgs);
 //        } finally {
 //            fuse.umount();
 //        }
@@ -58,9 +58,9 @@ public class App {
         var mountPath = Path.of(args[1]);
         var opts = args.length == 4 ? args[3] : "";
         
-        Fuse fuse;
+        Fuse fuse = null;
         try {
-            fuse = new Fuse(bucket, "almson-s3");
+            fuse = new net.almson.fuse.examples.MemoryFS(bucket, "almson-s3");
             fuse.mount(mountPath, opts);
             fuse.runEventLoop();
         }
@@ -72,13 +72,18 @@ public class App {
         }
         catch (FuseException e) {
             log.error ("Error", e);
+            unmount(fuse);
         }
-//        catch (FuseException e) {
-//            log.error ("Fuse error", e);
-//        }
-        finally {
-//            fuse.unmount();
-//            log.info ("Filesystem has been unmounted");
+        unmount(fuse);
+    }
+    
+    static void unmount(Fuse fuse) {
+        try {
+            if (fuse != null)
+                fuse.unmount();
+            log.info ("Filesystem has been unmounted");
+        } catch (FuseUnmountException e) {
+            log.error ("Error unmounting", e);
         }
     }
 }

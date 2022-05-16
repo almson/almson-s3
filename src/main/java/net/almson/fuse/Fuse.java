@@ -3,31 +3,37 @@ package net.almson.fuse;
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 import java.io.IOException;
+import java.net.StandardProtocolFamily;
+import java.net.UnixDomainSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.channels.ByteChannel;
 import java.nio.channels.FileChannel;
-import java.nio.charset.Charset;
+import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import jnr.constants.platform.Errno;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FuseProtocol.*;
-import ru.serce.jnrfuse.struct.FileStat;
+import net.almson.util.NativeCommand;
+import net.almson.util.NativeCommandException;
+import net.almson.util.Time;
+import net.almson.util.Tuple;
 
 /**
  *
  * @author alex
  */
 @Slf4j
-public class Fuse {
+public abstract class Fuse {
         
     /**
      * 
      * @param fsName descriptive name to use as mount source
      * @param fsSubtype descriptive name for the filesystem type
      */
-    public Fuse(String fsName, String fsSubtype) {
+    protected Fuse(String fsName, String fsSubtype) {
 //        assert fsName.matches("[a-zA-Z0-9-]+");
 //        assert fsSubtype.matches("[a-zA-Z0-9-]+");
         if (!fsName.matches("[a-zA-Z0-9-]+"))
@@ -43,26 +49,48 @@ public class Fuse {
         int getuid();
         int getgid();
         int mount(String fsName, String mountPath, String type, long flags, String options);
-        int syscall(int number, Object... args);
+        int umount(String mountPath);
+//        int umount2(String mountPath, int flags);
+//        int syscall(int number, Object... args);
     }
     
-    static final Path FUSE_DEVICE_PATH = Path.of("/dev/fuse");
-    static final int PAGE_SIZE = 4096; // need to dynamically fetch
-    static final short MAX_PAGES = 32;
-    static final Charset FILENAME_CHARSET = Charset.forName(System.getProperty("sun.jnu.encoding"));
+    private static final Path FUSE_DEVICE_PATH = Path.of("/dev/fuse");
+    protected static final int PAGE_SIZE = 4096; // need to dynamically fetch
+    protected static final short MAX_PAGES = 32;
+    private static final int MAX_HEADER_SIZE = 4096;
+    
+    protected final Time ENTRY_TIMEOUT = Time.ZERO;
+    protected final Time ATTR_TIMEOUT = Time.ZERO;
+//    protected final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
+//    protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);
     
     private final String fsName;
     private final String fsSubtype;
     
-    private FileChannel fuse;
-    private final ByteBuffer buffer = ByteBuffer.allocateDirect((MAX_PAGES+1) * PAGE_SIZE).order(ByteOrder.LITTLE_ENDIAN);
-    private final ByteBuffer zero = ByteBuffer.allocateDirect((MAX_PAGES+1) * PAGE_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+    private CStdLib c;
+    private Path mountPath;
+    private ByteChannel fuse;
+    private final ByteBuffer buffer = ByteBuffer.allocateDirect(MAX_PAGES*PAGE_SIZE+MAX_HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
     
     
       public void
-    mount(Path mountPoint, String options) throws FuseMountException {
+    mount(Path mountPath, String options) throws FuseMountException {
+        this.mountPath = mountPath;
+        
         long fuseFd = openDevFuse();
-        mountNatively (fuseFd, mountPoint, "rootmode=40000");
+        mountNatively (fuseFd, mountPath, "rootmode=40000");
+
+//        var res = openSocket();
+//        long fuseSocketFd = res.a;
+//        ServerSocketChannel serverSocket = res.b;
+//        mountUser (fuseSocketFd, mountPath, "rootmode=40000");
+//        acceptSocket(serverSocket);
+    }
+    
+      public void
+    unmount() throws FuseUnmountException {
+        closeDevFuse();
+        unmountNatively (mountPath);
     }
     
       private long
@@ -81,8 +109,19 @@ public class Fuse {
     }
     
       private void
+    closeDevFuse() throws FuseUnmountException {
+        try {
+            fuse.close();
+        }
+        catch(IOException e) {
+            throw FuseUnmountException.of (e);
+        }
+    }
+    
+      private void
     mountNatively(long fd, Path mountPoint, String... kernelOptions) throws FuseMountException {
-        CStdLib c = (CStdLib)Native.load(CStdLib.class);
+        if (c == null)
+            c = (CStdLib)Native.load(CStdLib.class);
         int uid = c.getuid();
         int gid = c.getgid();
         Object[] args = { fsName, mountPoint.toString(), "fuse."+fsSubtype
@@ -96,192 +135,169 @@ public class Fuse {
         }
     }
     
+      private void
+    unmountNatively(Path mountPoint) throws FuseUnmountException {
+        Object[] args = { mountPoint.toString() };
+        log.debug("Calling umount({})", args);
+        int res = c.umount((String)args[0]);
+        if (res != 0) {
+            var errno = Errno.valueOf(Native.getLastError());
+            throw FuseUnmountException.ofErrno(errno);
+        }
+    }
+    
+      private Tuple<Long, ServerSocketChannel>
+    openSocket() throws FuseMountException {
+        try {
+            long pid = ProcessHandle.current().pid();
+//            Files.list(Path.of("/proc/"+pid+"/fd")).forEachOrdered(fd -> log.info(fd.toString()));
+            long fuseFd = Files.list(Path.of("/proc/"+pid+"/fd")).count();
+            
+//            fuse = FileChannel.open(FUSE_DEVICE_PATH, StandardOpenOption.READ, StandardOpenOption.WRITE /*, O_CLOEXEC*/);
+            var serverChannel = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
+            serverChannel.bind(UnixDomainSocketAddress.of("/tmp/almson-s3-socket"));
+            
+            log.debug("Guessing that /dev/fuse filedescriptor is {}", fuseFd);
+            return Tuple.of(fuseFd, serverChannel);
+        }
+        catch(IOException e) {
+            throw FuseMountException.of (e);
+        }
+    }
+    
+      private void
+    mountUser(long fd, Path mountPoint, String... kernelOptions) throws FuseMountException {
+//        int uid = c.getuid();
+//        int gid = c.getgid();
+        String[] args 
+                = {"-o", "fsname="+fsName+","+String.join(",", kernelOptions)
+                  , mountPoint.toString() };
+        log.debug("Calling fusermount {} {} {}", (Object[])args);
+        try {
+            NativeCommand.fromArguments("fusermount", args)
+                    .withEnvironmentVariable("_FUSE_COMMFD", fd)
+                    .execute();
+        }
+        catch (NativeCommandException e) {
+            throw new FuseMountException(e);
+        }
+    }
+    
+      private void
+    acceptSocket(ServerSocketChannel serverChannel) throws FuseMountException {
+        try {
+            fuse = serverChannel.accept();
+        }
+        catch(IOException e) {
+            throw FuseMountException.of (e);
+        }
+    }
+    
       public void
     runEventLoop() throws FuseException {
-        
         var run = true;
         while (run)
         {
             log.debug("---");
+            
             buffer.clear();
             fuseRead (buffer);
             
             buffer.flip();
 
-            var requestHeader = FuseProtocol.InHeader.read(buffer);
-            log.debug(requestHeader.toString());
+            var requestHeader = new InHeader(buffer);
+            log.debug("{}", requestHeader);
 
-            switch (requestHeader.opcode()) {
+            var response = switch (requestHeader.opcode()) {
                 case INIT -> {
-                    var request = InitIn.read(buffer);
-                    log.debug(request.toString());
-
-                    buffer.clear();
-                    
-                    var responseHeader = new OutHeader(OutHeader.SIZE + InitOut.SIZE, 0, requestHeader.unique());
-                    log.debug(responseHeader.toString());
-                    responseHeader.write(buffer);
-                    var response = new InitOut
-                            (FuseProtocol.VERSION, FuseProtocol.MINOR_VERSION
-                            , MAX_PAGES*PAGE_SIZE
-                            , FlagSet.none()
-                            , (short)0
-                            , (short)0
-                            , 0
-                            , 0
-                            , MAX_PAGES // need to check what this does
-                            , (short)0);
-                    log.debug(response.toString());
-                    response.write(buffer);
+                    var request = new InitIn(buffer);
+                    log.debug("{}", request);
+                    yield init(requestHeader, request);
                 }
                 case GETATTR -> {
-                    var request = GetattrIn.read(buffer);
-                    log.debug(request.toString());
-                    
-                    buffer.clear();
-                    
-                    var responseHeader = new OutHeader(OutHeader.SIZE + AttrOut.SIZE, 0, requestHeader.unique());
-                    log.debug(responseHeader.toString());
-                    responseHeader.write(buffer);
-                    var response = new AttrOut
-                            (0
-                            , 0
-                            , 0
-                            , new Attr
-                                (1
-                                , 0
-                                , 0
-                                , 0, 0, 0
-                                , 0, 0, 0
-                                , FileStat.S_IFDIR | 0777
-                                , 1
-                                , 0, 0
-                                , 0
-                                , 1
-                                , 0));
-                    log.debug(response.toString());
-                    response.write(buffer);
+                    var request = new GetattrIn(buffer);
+                    log.debug("{}", request);
+                    yield getattr(requestHeader, request);
                 }
                 case OPENDIR -> {
-                    var request = OpenIn.read(buffer);
-                    log.debug(request.toString());
-                    
-                    buffer.clear();
-                    
-                    var responseHeader = new OutHeader(OutHeader.SIZE + OpenOut.SIZE, 0, requestHeader.unique());
-                    log.debug(responseHeader.toString());
-                    responseHeader.write(buffer);
-                    var response = new OpenOut
-                            (0
-                            , FlagSet.none()
-                            , 0);
-                    log.debug(response.toString());
-                    response.write(buffer);
+                    var request = new OpenIn(buffer);
+                    log.debug("{}", request);
+                    yield opendir(requestHeader, request);
                 }
 //                case READDIR -> {
-//                    var request = OpenIn.read(buffer);
-//                    log.debug(request.toString());
-//                    
-//                    buffer.clear();
-//                    
-//                    var responseHeader = new OutHeader(OutHeader.SIZE + OpenOut.SIZE, 0, requestHeader.unique());
-//                    log.debug(responseHeader.toString());
-//                    responseHeader.write(buffer);
-//                    var response = new ReadOut
-//                            (0
-//                            , FlagSet.none()
-//                            , 0);
-//                    log.debug(response.toString());
-//                    response.write(buffer);
+//                    var request = new OpenIn(buffer);
+//                    log.debug("{}", request);
+//                    yield readdir(requestHeader, request);
 //                }
                 case LOOKUP -> {
-                    var requestPayload = new byte[buffer.remaining()];
-                    buffer.get(requestPayload);
-                    var path = new String(requestPayload, FILENAME_CHARSET);
-                    log.debug("Path: " + path);
+                    var request = new LookupIn(buffer);
+                    log.debug("{}", request);
+                    yield lookup(requestHeader, request);
                     
-                    buffer.clear();
-                    
-                    var responseHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOENT.value(), requestHeader.unique());
-                    log.debug(responseHeader.toString());
-                    responseHeader.write(buffer);
-                    
-//                    var responseHeader = new OutHeader(OutHeader.SIZE + EntryOut.SIZE, 0, requestHeader.unique());
-//                    log.debug(responseHeader.toString());
-//                    responseHeader.write(buffer);
-//                    var response = new EntryOut
-//                            (requestHeader.nodeid()
-//                            , 1
-//                            , 0, 0, 0, 0
-//                            , new Attr
-//                                (2, 0, 0, 0, 0, 0, 0, 0, 0
-//                                , PAGE_SIZE
-//                                , 2, 1, 1, 1, 512, 0));
-//                    log.debug(response.toString());
-//                    response.write(buffer);
                 }
                 case CREATE -> {
-                    var request = CreateIn.read(buffer);
-                    log.debug(request.toString());
-                    var requestPayload = new byte[buffer.remaining()];
-                    buffer.get(requestPayload);
-                    var path = new String(requestPayload, FILENAME_CHARSET);
-                    log.debug("Path: " + path);
-                    
-                    buffer.clear();
-                    
-                    var responseHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOSYS.value(), requestHeader.unique());
-                    log.debug(responseHeader.toString());
-                    responseHeader.write(buffer);
-                    
-                    // Should return EntryOut and OpenOut
+                    var request = new CreateIn(buffer);
+                    log.debug("{}, Flags: 0%o, Mode: 0%o, Umask: 0%o"
+                            , request, request.flags().intValue()
+                            , request.mode().intValue(), request.umask());
+                    yield create(requestHeader, request);
                 }
                 case MKNOD -> {
-                    var request = MknodIn.read(buffer);
-                    log.debug(request.toString());
-                    var requestPayload = new byte[buffer.remaining()];
-                    buffer.get(requestPayload);
-                    var path = new String(requestPayload, FILENAME_CHARSET);
-                    log.debug("Path: " + path);
-                    
-                    buffer.clear();
-                    
-                    var responseHeader = new OutHeader(OutHeader.SIZE + EntryOut.SIZE, 0, requestHeader.unique());
-                    log.debug(responseHeader.toString());
-                    responseHeader.write(buffer);
-                    var response = new EntryOut
-                            (requestHeader.nodeid()
-                            , 1
-                            , 0, 0, 0, 0
-                            , new Attr
-                                (2, 0, 1, 0, 0, 0, 0, 0, 0
-                                , request.mode()
-                                , 1, 1, 1, request.rdev(), 512, 0));
-                    log.debug(response.toString());
-                    response.write(buffer);
+                    var request = new MknodIn(buffer);
+                    log.debug("{}", request);
+                    yield mknod(requestHeader, request);
                 }
                 case FORGET -> {
-                    var request = ForgetIn.read(buffer);
-                    log.debug(request.toString());
-                    
-                    buffer.clear();
-                    
-                    var responseHeader = new OutHeader(OutHeader.SIZE, 0, requestHeader.unique());
-                    log.debug(responseHeader.toString());
-                    responseHeader.write(buffer);
+                    var request = new ForgetIn(buffer);
+                    log.debug("{}", request);
+                    yield Response.EMPTY;
                 }
-                default -> {
-                    buffer.clear();
-                        
-                    var outHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOSYS.value(), requestHeader.unique());
-                    log.debug(outHeader.toString());
-                    outHeader.write(buffer);
-                }
-            }
-
-            buffer.flip();
-            fuseWrite(buffer);
+                default -> null;
+            };
+            sendResponse(response, requestHeader, buffer);
         }
+    }
+    
+      private void
+    sendResponse(Response response, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
+        buffer.clear();
+        if (response == null)
+            writeNotImplementedResponse(requestHeader.unique(), buffer);
+        else if (response == EntryOut.DOESNT_EXIST)
+            writeDoesntExistResponse(requestHeader.unique(), buffer);
+        else {
+            writeOkResponseHeader(response.responseSize(), requestHeader.unique(), buffer);
+            writeResponseBody(response, buffer);
+        }
+        buffer.flip();
+        fuseWrite(buffer);
+    }
+    
+      private static void
+    writeOkResponseHeader(int size, long unique, ByteBuffer buffer) {
+        var responseHeader = new OutHeader(OutHeader.SIZE + size, 0, unique);
+        log.debug(responseHeader.toString());
+        responseHeader.write(buffer);
+    }
+    
+      private static void
+    writeResponseBody(Response response, ByteBuffer buffer) {
+        log.debug(response.toString());
+        response.write(buffer);
+    }
+    
+      private static void
+    writeDoesntExistResponse(long unique, ByteBuffer buffer) {
+        var responseHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOENT.value(), unique);
+        log.debug(responseHeader.toString());
+        responseHeader.write(buffer);
+    }
+    
+      private static void
+    writeNotImplementedResponse(long unique, ByteBuffer buffer) {
+        var responseHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOSYS.value(), unique);
+        log.debug(responseHeader.toString());
+        responseHeader.write(buffer);
     }
     
       private void
@@ -315,4 +331,16 @@ public class Fuse {
             throw FuseException.of(e);
         }
     }
+    
+    protected InitOut init(InHeader requestHeader, InitIn request) { return null; }
+    protected EntryOut lookup(InHeader requestHeader, LookupIn request) { return null; }
+    
+    protected OpenOut readdir(InHeader requestHeader, OpenIn request) { return null; }
+    
+    protected CreateOut create(InHeader requestHeader, CreateIn request) { return null; }
+    protected EntryOut mknod(InHeader requestHeader, MknodIn request) { return null; }
+    
+    protected OpenOut open(InHeader requestHeader, OpenIn request) { return null; }
+    protected OpenOut opendir(InHeader requestHeader, OpenIn request) { return null; }
+    protected AttrOut getattr(InHeader requestHeader, GetattrIn request) { return null; }
 }

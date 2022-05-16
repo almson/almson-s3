@@ -1,6 +1,7 @@
 package net.almson.fuse;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 
 /**
  * Converted from linux/fuse.h with some things from libfuse fuse_kernel.h.
@@ -32,35 +33,150 @@ public final class FuseProtocol {
     static int VERSION = 7;
 
     /** Minor version number of this interface. */
-    static int MINOR_VERSION = 31;
+    static int MINOR_VERSION = 32;
 
     /** The node ID of the root inode. */
     static int ROOT_ID = 1;
+    
+    static final Charset FILENAME_CHARSET = Charset.forName(System.getProperty("sun.jnu.encoding"));
+    
+    interface Response {
+        int responseSize();
+        void write(ByteBuffer buffer);
+        
+        static Response EMPTY = new Response() {
+            public @Override int responseSize() { return 0; }
+            public @Override void write(ByteBuffer buffer) { }
+        };
+    }
 
-    /* Make sure all structures are padded to 64bit boundary, so 32bit
-       userspace works under 64bit kernels. */
-
+    /**
+     * Metadata describing an inode.
+     * 
+     * @see <a href="https://man.archlinux.org/man/core/man-pages/inode.7.en">INODE(7)</a>
+     * 
+     * @param ino Inode number.
+     *            Each file in a filesystem has a unique inode number.
+     *            Inode numbers are guaranteed to be unique only within a
+     *            filesystem (i.e., the same inode numbers may be used by
+     *            different filesystems, which is the reason that hard links
+     *            may not cross filesystem boundaries).  This field contains
+     *            the file's inode number.
+     */
     public record Attr (
+        /**
+         * How does javadoc work for Records? Omg, wtf!
+         */
         long    ino,
+        /**
+         * File size.
+         * This field gives the size of the file (if it is a regular
+         * file or a symbolic link) in bytes.  The size of a symbolic
+         * link is the length of the pathname it contains, without a
+         * terminating null byte.
+         */
         long    size,
+        /**
+         * Number of blocks allocated to the file
+         * This field indicates the number of blocks allocated to the
+         * file, 512-byte units, (This may be smaller than
+         * st_size/512 when the file has holes.)
+         * <p> The POSIX.1 standard notes that the unit for the st_blocks
+         * member of the stat structure is not defined by the
+         * standard.  On many  implementations it is 512 bytes; on a
+         * few systems, a different unit is used, such as 1024.
+         * Furthermore, the unit may differ on a per-filesystem
+         * basis.
+         */
         long    blocks,
+        /**
+         * Last access timestamp (atime).
+         * 
+         * This is the file's last access timestamp.  It is changed
+         * by file accesses, for example, by execve(2), mknod(2),
+         * pipe(2), utime(2), and read(2) (of more than zero bytes).
+         * Other interfaces, such as mmap(2), may or may not update
+         * the atime timestamp
+         * 
+         * <p> Some filesystem types allow mounting in such a way that
+         * file and/or directory accesses do not cause an update of
+         * the atime timestamp.  (See noatime, nodiratime, and
+         * relatime in mount(8), and related information in
+         * mount(2).)  In addition, the atime timestamp is not
+         * updated if a file is opened with the O_NOATIME flag; see
+         * open(2).
+         */
         long    atime,
+        /**
+         * Last modification timestamp (mtime).
+         * 
+         * This is the file's last modification timestamp.  It is
+         * changed by file modifications, for example, by mknod(2),
+         * truncate(2), utime(2), and write(2) (of more than zero
+         * bytes).  Moreover, the mtime timestamp of a directory is
+         * changed by the creation or deletion of files in that
+         * directory.  The mtime timestamp is not changed for changes
+         * in owner, group, hard link count, or mode.
+         */
         long    mtime,
+        /**
+         * Last status change timestamp (ctime).
+         * 
+         * This is the file's last status change timestamp.  It is
+         * changed by writing or by setting inode information (i.e.,
+         * owner, group, link count, mode, etc.).
+         */
         long    ctime,
         int     atimensec,
         int     mtimensec,
         int     ctimensec,
+        /** File type and mode. */
         int     mode,
+        /**
+         * Link count.
+         * This field contains the number of hard links to the file.
+         * Additional links to an existing file are created using
+         * link(2).
+         */
         int     nlink,
+        /**
+         * User ID.
+         * This field records the user ID of the owner of the file.
+         * For newly created files, the file user ID is the effective
+         * user ID of the creating process.  The user ID of a file
+         * can be changed using chown(2).
+         */
         int     uid,
+        /**
+         * Group ID.
+         * The inode records the ID of the group owner of the file.
+         * For newly created files, the file group ID is either the
+         * group ID of the parent directory or the effective group ID
+         * of the creating process, depending on whether or not the
+         * set-group-ID bit is set on the parent directory (see
+         * below).  The group ID of a file can be changed using
+         * chown(2).
+         */
         int     gid,
+        /** 
+         * Device represented by this inode.
+         * If this file (inode) represents a device, then the inode
+         * records the major and minor ID of that device.
+         */
         int     rdev,
+        /**
+         * Preferred block size for I/O.
+         * This field gives the "preferred" blocksize for efficient
+         * filesystem I/O.  (Writing to a file in smaller chunks may
+         * cause an inefficient read-modify-rewrite.)
+         */
         int     blksize,
-        int     padding
-    )
+        int     flags
+    ) implements Response
     {
-        public final static int SIZE = 6*8 + 10*4;
-        public void write (ByteBuffer buf) {
+        static final int SIZE = 6*8 + 10*4;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
             buf.putLong(ino);
             buf.putLong(size);
             buf.putLong(blocks);
@@ -76,7 +192,7 @@ public final class FuseProtocol {
             buf.putInt(gid);
             buf.putInt(rdev);
             buf.putInt(blksize);
-            buf.putInt(padding);
+            buf.putInt(flags);
         }
     }
 
@@ -107,7 +223,7 @@ public final class FuseProtocol {
      * Indicates which fields of {@link SetattrIn} are valid.
      * Used by {@link SetattrIn#valid}.
      */
-    public enum AttrFlag {
+    public enum SetattrValidFlag {
         MODE, // 0
         UID, // 1
         GID, // 2
@@ -326,7 +442,16 @@ public final class FuseProtocol {
      */
     public enum FsyncFlag {
         /** Sync data only, not metadata. */
-        FUSE_FSYNC_FDATASYNC; // 0
+        FDATASYNC; // 0
+    }
+
+    /**
+     * Indicates parameters of an ATTR response.
+     * Used in {@link Attr#flags}.
+     */
+    public enum AttrFlag {
+        /** Object is a submount root. (FUSE_ATTR_SUBMOUNT) */
+        SUBMOUNT; // 0
     }
 
     enum Opcode {
@@ -575,6 +700,21 @@ public final class FuseProtocol {
 
     static int FUSE_COMPAT_ENTRY_OUT_SIZE = 120;
 
+    public record LookupIn (
+        String  path
+    )
+    {
+        LookupIn(ByteBuffer buf) {
+            this(readPayload(buf));
+            assert buf.remaining() == 0;
+        }
+        private static String readPayload(ByteBuffer buf) {
+            var requestPayload = new byte[buf.remaining()];
+            buf.get(requestPayload);
+            return new String(requestPayload, FILENAME_CHARSET);
+        }
+    }
+
     public record EntryOut (
         /** Inode ID. */
         long    nodeid,
@@ -588,9 +728,13 @@ public final class FuseProtocol {
         int     attr_valid_nsec,
         Attr    attr
     )
+        implements Response
     {
-        public final static int SIZE = 4*8 + 2*4 + Attr.SIZE;
-        public void write (ByteBuffer buf) {
+        public static EntryOut DOESNT_EXIST = new EntryOut(0, 0, 0, 0, 0, 0, new Attr(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+        
+        final static int SIZE = 4*8 + 2*4 + Attr.SIZE;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
             buf.putLong(nodeid);
             buf.putLong(generation);
             buf.putLong(entry_valid);
@@ -605,12 +749,10 @@ public final class FuseProtocol {
         long    nlookup
     )
     {
-        public static int SIZE = 16;
-        private ForgetIn(ByteBuffer buf) {
+        ForgetIn(ByteBuffer buf) {
             this (buf.getLong());
             assert buf.remaining() == 0;
         }
-        public static ForgetIn read(ByteBuffer buf) { return new ForgetIn(buf); }
     }
 
     public record ForgetOne (
@@ -632,12 +774,10 @@ public final class FuseProtocol {
         long    fh
     )
     {
-        public static int SIZE = 16;
-        private GetattrIn(ByteBuffer buf) {
+        GetattrIn(ByteBuffer buf) {
             this (FlagSet.of(buf.getInt(), GetattrFlag.class), buf.getInt(), buf.getLong());
             assert buf.remaining() == 0;
         }
-        public static GetattrIn read(ByteBuffer buf) { return new GetattrIn(buf); }
     }
 
     static int FUSE_COMPAT_ATTR_OUT_SIZE = 96;
@@ -649,9 +789,11 @@ public final class FuseProtocol {
         int     dummy,
         Attr    attr
     )
+        implements Response
     {
-        public final static int SIZE = 16 + Attr.SIZE;
-        public void write (ByteBuffer buf) {
+        final static int SIZE = 16 + Attr.SIZE;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
             buf.putLong(attr_valid);
             buf.putInt(attr_valid_nsec);
             buf.putInt(dummy);
@@ -662,18 +804,24 @@ public final class FuseProtocol {
     static int FUSE_COMPAT_MKNOD_IN_SIZE = 8;
 
     public record MknodIn (
-        int     mode,
+        FlagSet<PosixModeBits> mode,
         int     rdev,
         int     umask,
-        int     padding
+        int     padding,
+        String  path
     )
     {
-        public static int SIZE = 16;
-        private MknodIn(ByteBuffer buf) {
-            this (buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
-            assert buf.remaining() != 0;
+        MknodIn(ByteBuffer buf) {
+            this(FlagSet.of(buf.getInt(), PosixModeBits.class)
+                , buf.getInt(), buf.getInt(), buf.getInt()
+                , readPayload(buf));
+            assert buf.remaining() == 0;
         }
-        public static MknodIn read(ByteBuffer buf) { return new MknodIn(buf); }
+        private static String readPayload(ByteBuffer buf) {
+            var requestPayload = new byte[buf.remaining()];
+            buf.get(requestPayload);
+            return new String(requestPayload, FILENAME_CHARSET);
+        }
     }
 
     public record MkdirIn (
@@ -700,7 +848,7 @@ public final class FuseProtocol {
     { }
 
     public record SetattrIn (
-        FlagSet<AttrFlag> valid,
+        FlagSet<SetattrValidFlag> valid,
         int     padding,
         long    fh,
         long    size,
@@ -720,31 +868,51 @@ public final class FuseProtocol {
     { }
 
     public record OpenIn (
-        int     flags,
+        FlagSet<LinuxOpenFlags> flags,
         int     unused
     )
     {
-        public static int SIZE = 8;
-        private OpenIn(ByteBuffer buf) {
-            this (buf.getInt(), buf.getInt());
+        OpenIn(ByteBuffer buf) {
+            this(FlagSet.of(buf.getInt(), LinuxOpenFlags.class)
+                , buf.getInt());
             assert buf.remaining() == 0;
         }
-        public static OpenIn read(ByteBuffer buf) { return new OpenIn(buf); }
     }
 
     public record CreateIn (
-        int     flags,
-        int     mode,
+        FlagSet<LinuxOpenFlags> flags,
+        FlagSet<PosixModeBits> mode,
         int     umask,
-        int     padding
+        int     padding,
+        String  path
     )
     {
-        public static int SIZE = 8;
-        private CreateIn(ByteBuffer buf) {
-            this (buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
-            assert buf.remaining() != 0;
+        CreateIn(ByteBuffer buf) {
+            this(FlagSet.of(buf.getInt(), LinuxOpenFlags.class)
+                , FlagSet.of(buf.getInt(), PosixModeBits.class)
+                , buf.getInt(), buf.getInt()
+                , readPayload(buf));
+            assert buf.remaining() == 0;
         }
-        public static CreateIn read(ByteBuffer buf) { return new CreateIn(buf); }
+        private static String readPayload(ByteBuffer buf) {
+            var requestPayload = new byte[buf.remaining()];
+            buf.get(requestPayload);
+            return new String(requestPayload, FILENAME_CHARSET);
+        }
+    }
+
+    public record CreateOut (
+        EntryOut entryOut,
+        OpenOut openOut
+    )
+        implements Response
+    {
+        final static int SIZE = EntryOut.SIZE + OpenOut.SIZE;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            entryOut.write(buf);
+            openOut.write(buf);
+        }
     }
 
     public record OpenOut (
@@ -754,9 +922,11 @@ public final class FuseProtocol {
         FlagSet<OpenFlag> open_flags,
         int     padding
     )
+        implements Response
     {
-        public final static int SIZE = 16;
-        public void write (ByteBuffer buf) {
+        final static int SIZE = 16;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
             buf.putLong(fh);
             buf.putInt(open_flags.intValue());
             buf.putInt(padding);
@@ -871,12 +1041,10 @@ public final class FuseProtocol {
 //        int     unused[11]
     )
     {
-        public static int SIZE = 16;
-        private InitIn(ByteBuffer buf) {
+        InitIn(ByteBuffer buf) {
             this (buf.getInt(), buf.getInt(), buf.getInt(), FlagSet.of(buf.getInt(), InitFlag.class));
             assert buf.remaining() == 0;
         }
-        public static InitIn read(ByteBuffer buf) { return new InitIn(buf); }
     }
 
     static int FUSE_COMPAT_INIT_OUT_SIZE = 8;
@@ -897,9 +1065,11 @@ public final class FuseProtocol {
 //        FlagSet<InitFlag2> flags2
 //        int     unused[7]
     )
+        implements Response
     {
-        public final static int SIZE = 8*4;
-        public void write (ByteBuffer buf) {
+        final static int SIZE = 8*4;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
             buf.putInt(major);
             buf.putInt(minor);
             buf.putInt(max_readahead);
@@ -1029,13 +1199,10 @@ public final class FuseProtocol {
         int     padding
     )
     {
-        public final static int SIZE = 40;
-        private InHeader(ByteBuffer buf) {
+        InHeader(ByteBuffer buf) {
             this (buf.getInt(), Opcode.of(buf.getInt()), buf.getLong(), buf.getLong()
                 , buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
-            assert buf.remaining() == len - SIZE;
         }
-        public static InHeader read(ByteBuffer buf) { return new InHeader(buf); }
     }
 
     /**
@@ -1048,9 +1215,11 @@ public final class FuseProtocol {
         int     error,
         long    unique
     )
+        implements Response
     {
-        public static int SIZE = 16;
-        public void write (ByteBuffer buf) {
+        final static int SIZE = 16;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
             buf.putInt(len);
             buf.putInt(error);
             buf.putLong(unique);

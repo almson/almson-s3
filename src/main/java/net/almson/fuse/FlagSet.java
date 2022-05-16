@@ -47,9 +47,6 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
 
     FlagSet(Class<E> elementType) {
         this.elementType = elementType;
-        // EnumSet is allowed to use the unsafe
-        // SharedSecrets.getJavaLangAccess().getEnumConstantsShared(elementType)
-        // to avoid an array clone that enum.values() and class.getEnumConstants() require.
         this.universe    = elementType != null ? getUniverse(elementType) : EMPTY_UNIVERSE;
         if (this.universe.length > 64)
             throw new IllegalArgumentException("Cannot make a flag set with more than 64 flags.");
@@ -59,6 +56,16 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
     FlagSet(Class<E> elementType, long elements) {
         this(elementType);
         this.elements = elements;
+    }
+    
+    public static <E extends Enum<E>> FlagSet<E> of(E... elements) {
+        if (elements.length == 0)
+            return none();
+        var clazz = (Class<E>)elements[0].getDeclaringClass();
+        var fs = new FlagSet<E>(clazz);
+        for (var element : elements)
+            fs.add(element);
+        return fs;
     }
     
     public static <E extends Enum<E>> FlagSet<E> of(long elements, Class<E> elementType) {
@@ -162,13 +169,18 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
      * @return {@code true} if this set contains the specified element
      */
     public @Override boolean contains(Object e) {
+        if (e == null || !(e instanceof Enum eEnum))
+            return false;
+        Class<?> eClass = eEnum.getDeclaringClass();
+        if (eClass != elementType)
+            return false;
+        return this.contains((E)e);
+    }
+    
+    public boolean contains(E e) {
         if (e == null)
             return false;
-        Class<?> eClass = e.getClass();
-        if (eClass != elementType && eClass.getSuperclass() != elementType)
-            return false;
-
-        return (elements & (1L << ((Enum<?>)e).ordinal())) != 0;
+        return (elements & (1L << e.ordinal())) != 0;
     }
 
     // Modification Operations
@@ -194,14 +206,14 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
      * @return {@code true} if the set contained the specified element
      */
     public @Override boolean remove(Object e) {
-        if (e == null)
+        if (e == null || !(e instanceof Enum eEnum))
             return false;
-        Class<?> eClass = e.getClass();
-        if (eClass != elementType && eClass.getSuperclass() != elementType)
+        Class<?> eClass = eEnum.getDeclaringClass();
+        if (eClass != elementType)
             return false;
 
         long oldElements = elements;
-        elements &= ~(1L << ((Enum<?>)e).ordinal());
+        elements &= ~(1L << eEnum.ordinal());
         return elements != oldElements;
     }
 
