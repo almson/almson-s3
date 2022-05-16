@@ -730,8 +730,6 @@ public final class FuseProtocol {
     )
         implements Response
     {
-        public static EntryOut DOESNT_EXIST = new EntryOut(0, 0, 0, 0, 0, 0, new Attr(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
-        
         final static int SIZE = 4*8 + 2*4 + Attr.SIZE;
         public @Override int responseSize() { return SIZE; }
         public @Override void write (ByteBuffer buf) {

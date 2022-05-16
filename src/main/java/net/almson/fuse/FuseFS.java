@@ -212,74 +212,88 @@ public abstract class FuseFS {
             var requestHeader = new InHeader(buffer);
             log.debug("{}", requestHeader);
 
-            var response = switch (requestHeader.opcode()) {
-                case INIT -> {
-                    var request = new InitIn(buffer);
-                    log.debug("{}", request);
-                    yield init(requestHeader, request);
-                }
-                case GETATTR -> {
-                    var request = new GetattrIn(buffer);
-                    log.debug("{}", request);
-                    yield getattr(requestHeader, request);
-                }
-                case OPENDIR -> {
-                    var request = new OpenIn(buffer);
-                    log.debug("{}", request);
-                    yield opendir(requestHeader, request);
-                }
-//                case READDIR -> {
-//                    var request = new OpenIn(buffer);
-//                    log.debug("{}", request);
-//                    yield readdir(requestHeader, request);
-//                }
-                case LOOKUP -> {
-                    var request = new LookupIn(buffer);
-                    log.debug("{}", request);
-                    yield lookup(requestHeader, request);
-                    
-                }
-                case CREATE -> {
-                    var request = new CreateIn(buffer);
-                    log.debug("{}, Flags: 0%o, Mode: 0%o, Umask: 0%o"
-                            , request, request.flags().intValue()
-                            , request.mode().intValue(), request.umask());
-                    yield create(requestHeader, request);
-                }
-                case MKNOD -> {
-                    var request = new MknodIn(buffer);
-                    log.debug("{}", request);
-                    yield mknod(requestHeader, request);
-                }
-                case FORGET -> {
-                    var request = new ForgetIn(buffer);
-                    log.debug("{}", request);
-                    yield Response.EMPTY;
-                }
-                default -> null;
-            };
-            sendResponse(response, requestHeader, buffer);
+            try {
+                var response = switch (requestHeader.opcode()) {
+                    case INIT -> {
+                        var request = new InitIn(buffer);
+                        log.debug("{}", request);
+                        yield init(requestHeader, request);
+                    }
+                    case GETATTR -> {
+                        var request = new GetattrIn(buffer);
+                        log.debug("{}", request);
+                        yield getattr(requestHeader, request);
+                    }
+                    case OPENDIR -> {
+                        var request = new OpenIn(buffer);
+                        log.debug("{}", request);
+                        yield opendir(requestHeader, request);
+                    }
+    //                case READDIR -> {
+    //                    var request = new OpenIn(buffer);
+    //                    log.debug("{}", request);
+    //                    yield readdir(requestHeader, request);
+    //                }
+                    case LOOKUP -> {
+                        var request = new LookupIn(buffer);
+                        log.debug("{}", request);
+                        yield lookup(requestHeader, request);
+
+                    }
+                    case CREATE -> {
+                        var request = new CreateIn(buffer);
+                        log.debug("{}, Flags: 0%o, Mode: 0%o, Umask: 0%o"
+                                , request, request.flags().intValue()
+                                , request.mode().intValue(), request.umask());
+                        yield create(requestHeader, request);
+                    }
+                    case MKNOD -> {
+                        var request = new MknodIn(buffer);
+                        log.debug("{}", request);
+                        yield mknod(requestHeader, request);
+                    }
+                    case FORGET -> {
+                        var request = new ForgetIn(buffer);
+                        log.debug("{}", request);
+                        forget(requestHeader, request);
+                        yield Response.EMPTY;
+                    }
+                    default -> throw new FuseFSNotImplementedError();
+                };
+                sendResponse(response, requestHeader, buffer);
+            }
+            catch (FuseFSError e) {
+                sendErrorResponse(e.error, requestHeader, buffer);
+            }
         }
     }
     
       private void
     sendResponse(Response response, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
         buffer.clear();
-        if (response == null)
-            writeNotImplementedResponse(requestHeader.unique(), buffer);
-        else if (response == EntryOut.DOESNT_EXIST)
-            writeDoesntExistResponse(requestHeader.unique(), buffer);
-        else {
-            writeOkResponseHeader(response.responseSize(), requestHeader.unique(), buffer);
-            writeResponseBody(response, buffer);
-        }
+        writeOkResponseHeader(response.responseSize(), requestHeader.unique(), buffer);
+        writeResponseBody(response, buffer);
+        buffer.flip();
+        fuseWrite(buffer);
+    }
+      private void
+    sendErrorResponse(int error, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
+        buffer.clear();
+        writeErrorResponseHeader(error, requestHeader.unique(), buffer);
         buffer.flip();
         fuseWrite(buffer);
     }
     
       private static void
-    writeOkResponseHeader(int size, long unique, ByteBuffer buffer) {
-        var responseHeader = new OutHeader(OutHeader.SIZE + size, 0, unique);
+    writeOkResponseHeader(int responseSize, long unique, ByteBuffer buffer) {
+        var responseHeader = new OutHeader(OutHeader.SIZE + responseSize, 0, unique);
+        log.debug(responseHeader.toString());
+        responseHeader.write(buffer);
+    }
+    
+      private static void
+    writeErrorResponseHeader(int error, long unique, ByteBuffer buffer) {
+        var responseHeader = new OutHeader(OutHeader.SIZE, error, unique);
         log.debug(responseHeader.toString());
         responseHeader.write(buffer);
     }
@@ -288,20 +302,6 @@ public abstract class FuseFS {
     writeResponseBody(Response response, ByteBuffer buffer) {
         log.debug(response.toString());
         response.write(buffer);
-    }
-    
-      private static void
-    writeDoesntExistResponse(long unique, ByteBuffer buffer) {
-        var responseHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOENT.value(), unique);
-        log.debug(responseHeader.toString());
-        responseHeader.write(buffer);
-    }
-    
-      private static void
-    writeNotImplementedResponse(long unique, ByteBuffer buffer) {
-        var responseHeader = new OutHeader(OutHeader.SIZE, -Errno.ENOSYS.value(), unique);
-        log.debug(responseHeader.toString());
-        responseHeader.write(buffer);
     }
     
       private void
@@ -336,15 +336,16 @@ public abstract class FuseFS {
         }
     }
     
-    protected InitOut init(InHeader requestHeader, InitIn request) { return null; }
-    protected EntryOut lookup(InHeader requestHeader, LookupIn request) { return null; }
+    protected InitOut init(InHeader requestHeader, InitIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected EntryOut lookup(InHeader requestHeader, LookupIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     
-    protected OpenOut readdir(InHeader requestHeader, OpenIn request) { return null; }
+    protected OpenOut readdir(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     
-    protected CreateOut create(InHeader requestHeader, CreateIn request) { return null; }
-    protected EntryOut mknod(InHeader requestHeader, MknodIn request) { return null; }
+    protected CreateOut create(InHeader requestHeader, CreateIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected EntryOut mknod(InHeader requestHeader, MknodIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     
-    protected OpenOut open(InHeader requestHeader, OpenIn request) { return null; }
-    protected OpenOut opendir(InHeader requestHeader, OpenIn request) { return null; }
-    protected AttrOut getattr(InHeader requestHeader, GetattrIn request) { return null; }
+    protected OpenOut open(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected OpenOut opendir(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected void forget(InHeader requestHeader, ForgetIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
 }
