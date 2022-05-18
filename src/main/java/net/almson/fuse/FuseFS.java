@@ -14,6 +14,9 @@ import java.nio.file.StandardOpenOption;
 
 import com.sun.jna.Library;
 import com.sun.jna.Native;
+import java.io.FileDescriptor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
 
 import jnr.constants.platform.Errno;
 import lombok.extern.slf4j.Slf4j;
@@ -121,10 +124,26 @@ public abstract class FuseFS {
         try {
             long pid = ProcessHandle.current().pid();
 //            Files.list(Path.of("/proc/"+pid+"/fd")).forEachOrdered(fd -> log.info(fd.toString()));
-            long fuseFd = Files.list(Path.of("/proc/"+pid+"/fd")).count();
-            fuse = FileChannel.open(FUSE_DEVICE_PATH, StandardOpenOption.READ, StandardOpenOption.WRITE /*, O_CLOEXEC*/);
-            log.debug("Guessing that /dev/fuse filedescriptor is {}", fuseFd);
-            return fuseFd;
+            long guessedFd = Files.list(Path.of("/proc/"+pid+"/fd")).count();
+            log.debug("Guessing that /dev/fuse filedescriptor is {}", guessedFd);
+            var file = new java.io.RandomAccessFile(FUSE_DEVICE_PATH.toFile(), "rw");
+            fuse = file.getChannel();
+            var javaFd = file.getFD();
+            try {
+//                Field f = FileDescriptor.class.getDeclaredField("fd");
+//                f.setAccessible(true);
+//                var trueFd = (int) f.get(javaFd);
+                int trueFd = jdk.internal.access.SharedSecrets.getJavaIOFileDescriptorAccess().get(javaFd);
+                log.debug("True /dev/fuse filedescriptor is {}", guessedFd);
+                return trueFd;
+            }
+//            catch (InaccessibleObjectException | NoSuchFieldException | IllegalAccessException e) {
+            catch (IllegalAccessError e) {
+                log.warn("Could not get true file descriptor. "
+                        + "Add `--add-opens=java.base/java.io=ALL-UNNAMED` to jvm options. "
+                        + "Will use guess.", e);
+                return guessedFd;
+            }
         }
         catch(IOException e) {
             throw FuseMountException.of (e);
