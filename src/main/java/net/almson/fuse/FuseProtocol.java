@@ -30,13 +30,13 @@ public final class FuseProtocol {
      */
 
     /** Version number of this interface. */
-    static int VERSION = 7;
+    public static int VERSION = 7;
 
     /** Minor version number of this interface. */
-    static int MINOR_VERSION = 32;
+    public static int MINOR_VERSION = 32;
 
     /** The node ID of the root inode. */
-    static int ROOT_ID = 1;
+    public static long ROOT_ID = 1;
     
     static final Charset FILENAME_CHARSET = Charset.forName(System.getProperty("sun.jnu.encoding"));
     
@@ -966,16 +966,40 @@ public final class FuseProtocol {
         int     size,
         int     write_flags,
         long    lock_owner,
-        FlagSet<WriteFlag> flags,
+//        FlagSet<WriteFlag> flags,
+        int     flags,
         int     padding
     )
-    { }
+    {
+        WriteIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getLong()
+                , buf.getInt(), buf.getInt()
+                , buf.getLong()
+//                , new FlagSet(WriteFlag.class, buf.getInt())
+                , buf.getInt()
+                , buf.getInt());
+//            assert buf.remaining() == 0;
+        }
+//        private static String readPayload(ByteBuffer buf) {
+//            var requestPayload = new byte[buf.remaining()];
+//            buf.get(requestPayload);
+//            return new String(requestPayload, FILENAME_CHARSET);
+//        }
+    }
 
     public record WriteOut (
         int     size,
         int     padding
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 8;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putInt(size);
+            buf.putInt(padding);
+        }
+    }
 
     static int FUSE_COMPAT_STATFS_SIZE = 48;
 

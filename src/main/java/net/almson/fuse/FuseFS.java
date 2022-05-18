@@ -1,7 +1,5 @@
 package net.almson.fuse;
 
-import com.sun.jna.Library;
-import com.sun.jna.Native;
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
@@ -13,9 +11,30 @@ import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+
+import com.sun.jna.Library;
+import com.sun.jna.Native;
+
 import jnr.constants.platform.Errno;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FuseProtocol.*;
+import net.almson.fuse.FuseProtocol.AttrOut;
+import net.almson.fuse.FuseProtocol.CreateIn;
+import net.almson.fuse.FuseProtocol.CreateOut;
+import net.almson.fuse.FuseProtocol.EntryOut;
+import net.almson.fuse.FuseProtocol.ForgetIn;
+import net.almson.fuse.FuseProtocol.GetattrIn;
+import net.almson.fuse.FuseProtocol.InHeader;
+import net.almson.fuse.FuseProtocol.InitIn;
+import net.almson.fuse.FuseProtocol.InitOut;
+import net.almson.fuse.FuseProtocol.LookupIn;
+import net.almson.fuse.FuseProtocol.MknodIn;
+import net.almson.fuse.FuseProtocol.OpenIn;
+import net.almson.fuse.FuseProtocol.OpenOut;
+import net.almson.fuse.FuseProtocol.OutHeader;
+import net.almson.fuse.FuseProtocol.Response;
+import net.almson.fuse.FuseProtocol.WriteIn;
+import net.almson.fuse.FuseProtocol.WriteOut;
 import net.almson.util.NativeCommand;
 import net.almson.util.NativeCommandException;
 import net.almson.util.Time;
@@ -256,7 +275,12 @@ public abstract class FuseFS {
                         var request = new ForgetIn(buffer);
                         log.debug("{}", request);
                         forget(requestHeader, request);
-                        yield Response.EMPTY;
+                        yield null; // no response
+                    }
+                    case WRITE -> {
+                        var request = new WriteIn(buffer);
+                        log.debug("{}", request);
+                        yield write(requestHeader, request, buffer);
                     }
                     default -> throw new FuseFSNotImplementedError();
                 };
@@ -270,6 +294,10 @@ public abstract class FuseFS {
     
       private void
     sendResponse(Response response, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
+        if (response == null)
+            // Request doesn't need a response
+            return;
+            
         buffer.clear();
         writeOkResponseHeader(response.responseSize(), requestHeader.unique(), buffer);
         writeResponseBody(response, buffer);
@@ -348,4 +376,5 @@ public abstract class FuseFS {
     protected OpenOut opendir(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected void forget(InHeader requestHeader, ForgetIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected WriteOut write(InHeader requestHeader, WriteIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
 }

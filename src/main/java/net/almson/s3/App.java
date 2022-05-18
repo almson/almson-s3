@@ -1,8 +1,11 @@
 package net.almson.s3;
 
+import java.net.URL;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Objects;
+import jnr.constants.ConstantSet;
+import jnr.constants.PlatformConstants;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FuseFS;
 import net.almson.fuse.FuseException;
@@ -60,9 +63,11 @@ public class App {
         
         FuseFS fuse = null;
         try {
-            fuse = new net.almson.fuse.examples.MemoryFS(bucket, "almson-s3");
+            fuse = new net.almson.fuse.examples.WriteOnlyFS(bucket, "almson-s3");
             fuse.mount(mountPath, opts);
             fuse.runEventLoop();
+            unmount(fuse);
+            log.info ("Filesystem has been unmounted");
         }
         catch (FuseMountException e) {
             log.error ("Could not mount", e);
@@ -74,14 +79,13 @@ public class App {
             log.error ("Error", e);
             unmount(fuse);
         }
-        unmount(fuse);
     }
     
     static void unmount(FuseFS fuse) {
         try {
             if (fuse != null)
                 fuse.unmount();
-            log.info ("Filesystem has been unmounted");
+            log.debug ("Filesystem has been unmounted");
         } catch (FuseUnmountException e) {
             log.error ("Error unmounting", e);
         }
