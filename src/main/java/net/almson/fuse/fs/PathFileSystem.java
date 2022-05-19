@@ -26,13 +26,14 @@ import ru.serce.jnrfuse.struct.FileStat;
 public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     
     // final init()
-    // final 
+    // final lookup()
+    // final forget()
     protected abstract Attributes getattr(String path) throws FuseFSError;
-    protected List<DirectoryEntry> readdir(String path, long offset) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected CreateResponse create(String path) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected void write(TFileHandle handle, ByteBuffer buf) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected List<DirectoryEntry> readdir(String path, long offset) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected CreateResponse create(String path) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     
 //    protected final Time ENTRY_TIMEOUT = Time.ZERO;
 //    protected final Time ATTR_TIMEOUT = Time.ZERO;

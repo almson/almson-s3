@@ -63,34 +63,36 @@ public class App {
         var mountPath = Path.of(args[1]);
         var opts = args.length == 4 ? args[3] : "";
         
-        FuseServer fuse = null;
+        
+        FuseServer fuse;
         try {
-//            fuse = new FuseServer (new WriteOnlyFS());
-            fuse = new FuseServer (new HelloFS());
-            fuse.mount(mountPath, opts);
-            fuse.runEventLoop();
-            unmount(fuse);
-            log.info ("Filesystem has been unmounted");
+//            fuse = new FuseServer (new WriteOnlyFS(), mountPath, opts);
+            fuse = new FuseServer (new HelloFS(), mountPath, opts);
         }
         catch (FuseMountException e) {
             log.error ("Could not mount", e);
+            return;
+        }
+        
+        // Catch SIGTERM, SIGINT (not SIGKILL) as well as calls to exit()
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try { 
+                fuse.close(); 
+            } catch (Throwable t) {
+                log.error("Exception thrown while unmounting", t);
+            }
+        }));
+        
+        try {
+            fuse.runEventLoop();
         }
         catch (FuseUnmountedException e) {
-            log.info ("Filesystem has been unmounted");
+//            log.info ("Filesystem unmounted externally");
+            return;
         }
         catch (FuseException e) {
             log.error ("Error", e);
-            unmount(fuse);
-        }
-    }
-    
-    static void unmount(FuseServer fuse) {
-        try {
-            if (fuse != null)
-                fuse.unmount();
-            log.debug ("Filesystem has been unmounted");
-        } catch (FuseUnmountException e) {
-            log.error ("Error unmounting", e);
+            return;
         }
     }
 }

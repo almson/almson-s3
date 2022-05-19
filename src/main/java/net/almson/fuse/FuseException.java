@@ -1,6 +1,7 @@
 package net.almson.fuse;
 
 import java.io.IOException;
+import java.nio.channels.AsynchronousCloseException;
 import jnr.constants.platform.linux.Errno;
 import static jnr.constants.platform.linux.Errno.EINVAL;
 import lombok.experimental.StandardException;
@@ -45,6 +46,9 @@ public class FuseException extends Exception {
        */
       static FuseException 
     of(IOException e) {
+        if (e instanceof AsynchronousCloseException)
+            return new FuseUnmountedException ("Filesystem been unmounted.", e);
+        
         return switch (e.getMessage()) {
             case "Argument list too long" // Errno.E2BIG // Hasn't been observed
                 -> throw new AssertionError

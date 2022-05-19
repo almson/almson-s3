@@ -1,46 +1,21 @@
 package net.almson.fuse;
 
+import com.sun.jna.Library;
+import com.sun.jna.Native;
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.ByteChannel;
-import java.nio.channels.FileChannel;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-
-import com.sun.jna.Library;
-import com.sun.jna.Native;
-import java.io.FileDescriptor;
-import java.lang.reflect.Field;
-import java.lang.reflect.InaccessibleObjectException;
-
 import jnr.constants.platform.Errno;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FuseProtocol.*;
-import net.almson.fuse.FuseProtocol.AttrOut;
-import net.almson.fuse.FuseProtocol.CreateIn;
-import net.almson.fuse.FuseProtocol.CreateOut;
-import net.almson.fuse.FuseProtocol.EntryOut;
-import net.almson.fuse.FuseProtocol.ForgetIn;
-import net.almson.fuse.FuseProtocol.GetattrIn;
-import net.almson.fuse.FuseProtocol.InHeader;
-import net.almson.fuse.FuseProtocol.InitIn;
-import net.almson.fuse.FuseProtocol.InitOut;
-import net.almson.fuse.FuseProtocol.LookupIn;
-import net.almson.fuse.FuseProtocol.MknodIn;
-import net.almson.fuse.FuseProtocol.OpenIn;
-import net.almson.fuse.FuseProtocol.OpenOut;
-import net.almson.fuse.FuseProtocol.OutHeader;
-import net.almson.fuse.FuseProtocol.Response;
-import net.almson.fuse.FuseProtocol.WriteIn;
-import net.almson.fuse.FuseProtocol.WriteOut;
 import net.almson.util.NativeCommand;
 import net.almson.util.NativeCommandException;
-import net.almson.util.Time;
 import net.almson.util.Tuple;
 
 /**
@@ -48,14 +23,14 @@ import net.almson.util.Tuple;
  * @author alex
  */
 @Slf4j
-public class FuseServer {
+public class FuseServer implements AutoCloseable {
     
     /**
      * 
      * @param fsName descriptive name to use as mount source
      * @param fsSubtype descriptive name for the filesystem type
      */
-    public FuseServer(RawFileSystem fs) {
+    public FuseServer(RawFileSystem fs, Path mountPath, String options) throws FuseMountException {
 //        assert fsName.matches("[a-zA-Z0-9-]+");
 //        assert fsSubtype.matches("[a-zA-Z0-9-]+");
         if (!fs.name().matches("[a-zA-Z0-9-]+"))
@@ -64,6 +39,23 @@ public class FuseServer {
             throw new IllegalArgumentException("fsSubtype should only contain alphanumeric chars and hyphen");
         
         this.fs = fs;
+        this.mountPath = mountPath;
+        
+        long fuseFd = openDevFuse();
+        mountNatively (fuseFd, mountPath, "rootmode=40000");
+
+//        var res = openSocket();
+//        long fuseSocketFd = res.a;
+//        ServerSocketChannel serverSocket = res.b;
+//        mountUser (fuseSocketFd, mountPath, "rootmode=40000");
+//        acceptSocket(serverSocket);
+    }
+    
+      public @Override void
+    close() throws FuseUnmountException {
+        closeDevFuse();
+        unmountNatively (mountPath);
+        log.info ("Filesystem has been unmounted");
     }
     
     private interface CStdLib extends Library {
@@ -85,35 +77,11 @@ public class FuseServer {
     
     protected final RawFileSystem fs;
     
-    private CStdLib c;
-    protected Path mountPath;
+    private final CStdLib c = (CStdLib)Native.load(CStdLib.class);;
+    protected final Path mountPath;
     protected ByteChannel fuse;
     protected final ByteBuffer buffer = ByteBuffer.allocateDirect(BUFFER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
     
-    
-      public void
-    mount(Path mountPath, String options) throws FuseMountException {
-        if (fuse != null)
-            throw new FuseMountException("Already mounted");
-        
-        this.mountPath = mountPath;
-        
-        long fuseFd = openDevFuse();
-        mountNatively (fuseFd, mountPath, "rootmode=40000");
-
-//        var res = openSocket();
-//        long fuseSocketFd = res.a;
-//        ServerSocketChannel serverSocket = res.b;
-//        mountUser (fuseSocketFd, mountPath, "rootmode=40000");
-//        acceptSocket(serverSocket);
-    }
-    
-      public void
-    unmount() throws FuseUnmountException {
-        closeDevFuse();
-        unmountNatively (mountPath);
-        fuse = null;
-    }
     
       private long
     openDevFuse() throws FuseMountException {
@@ -158,8 +126,6 @@ public class FuseServer {
     
       private void
     mountNatively(long fd, Path mountPoint, String... kernelOptions) throws FuseMountException {
-        if (c == null)
-            c = (CStdLib)Native.load(CStdLib.class);
         int uid = c.getuid();
         int gid = c.getgid();
         Object[] args = { fs.name(), mountPoint.toString(), "fuse."+fs.subtype()
@@ -176,10 +142,14 @@ public class FuseServer {
       private void
     unmountNatively(Path mountPoint) throws FuseUnmountException {
         Object[] args = { mountPoint.toString() };
-        log.debug("Calling umount({})", args);
+        log.trace("Calling umount({})", args);
         int res = c.umount((String)args[0]);
         if (res != 0) {
             var errno = Errno.valueOf(Native.getLastError());
+            if (errno == Errno.EINVAL) {
+                log.debug("Likely unmounted by user, umount returned {}", errno.name());
+                return; // Unmounted externally
+            }
             throw FuseUnmountException.ofErrno(errno);
         }
     }
