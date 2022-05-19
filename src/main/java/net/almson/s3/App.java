@@ -7,11 +7,13 @@ import java.util.Objects;
 import jnr.constants.ConstantSet;
 import jnr.constants.PlatformConstants;
 import lombok.extern.slf4j.Slf4j;
-import net.almson.fuse.FuseFS;
+import net.almson.fuse.FuseServer;
 import net.almson.fuse.FuseException;
 import net.almson.fuse.FuseMountException;
 import net.almson.fuse.FuseUnmountException;
 import net.almson.fuse.FuseUnmountedException;
+import net.almson.fuse.examples.HelloFS;
+import net.almson.fuse.examples.WriteOnlyFS;
 
 @Slf4j
 public class App {
@@ -61,10 +63,10 @@ public class App {
         var mountPath = Path.of(args[1]);
         var opts = args.length == 4 ? args[3] : "";
         
-        FuseFS fuse = null;
+        FuseServer fuse = null;
         try {
-//            fuse = new net.almson.fuse.examples.WriteOnlyFS(bucket, "almson-s3");
-            fuse = new net.almson.fuse.examples.HelloFuse();
+//            fuse = new FuseServer (new WriteOnlyFS());
+            fuse = new FuseServer (new HelloFS());
             fuse.mount(mountPath, opts);
             fuse.runEventLoop();
             unmount(fuse);
@@ -82,7 +84,7 @@ public class App {
         }
     }
     
-    static void unmount(FuseFS fuse) {
+    static void unmount(FuseServer fuse) {
         try {
             if (fuse != null)
                 fuse.unmount();

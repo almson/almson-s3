@@ -1,4 +1,4 @@
-package net.almson.fuse.highlevel;
+package net.almson.fuse.fs;
 
 /**
  *

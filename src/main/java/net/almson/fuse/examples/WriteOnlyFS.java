@@ -1,28 +1,35 @@
 package net.almson.fuse.examples;
 
 import java.nio.ByteBuffer;
-import net.almson.fuse.highlevel.PathFileSystem;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import net.almson.fuse.fs.PathFileSystem;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseFSDoesntExistError;
 import net.almson.fuse.FuseFSError;
 import net.almson.fuse.FuseProtocol.*;
-import net.almson.fuse.highlevel.Attributes;
-import net.almson.fuse.highlevel.CreateResponse;
+import net.almson.fuse.fs.Attributes;
+import net.almson.fuse.fs.CreateResponse;
 import ru.serce.jnrfuse.struct.FileStat;
 
 /**
  *
  * @author alex
  */
+@Slf4j
+@RequiredArgsConstructor
 public class WriteOnlyFS extends PathFileSystem<String> {
-    
-    public WriteOnlyFS (String fsName, String fsSubtype) {
-        super(fsName, fsSubtype);
-    }
     
     boolean created;
     
-      protected @Override Attributes
+    
+      public @Override String
+    name() { return "dummy"; }
+    
+      public @Override String
+    subtype() { return "write-only-fs"; }
+    
+      public @Override Attributes
     getattr(String path) throws FuseFSError {
         if (!created)
             throw new FuseFSDoesntExistError();
@@ -36,7 +43,7 @@ public class WriteOnlyFS extends PathFileSystem<String> {
                 , 0);
     }
 
-      protected @Override CreateResponse 
+      public @Override CreateResponse 
     create(String path) {
         return new CreateResponse
             (0
@@ -50,7 +57,7 @@ public class WriteOnlyFS extends PathFileSystem<String> {
                 , 0));
     }
     
-      protected @Override void
+      public @Override void
     write(String path, ByteBuffer buf) {
         
     }

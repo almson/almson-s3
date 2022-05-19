@@ -1,4 +1,4 @@
-package net.almson.fuse.highlevel;
+package net.almson.fuse.fs;
 
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -6,13 +6,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import net.almson.fuse.FlagSet;
-import net.almson.fuse.FuseFS;
+import net.almson.fuse.FuseServer;
 import net.almson.fuse.FuseFSDoesntExistError;
 import net.almson.fuse.FuseFSError;
 import net.almson.fuse.FuseFSNotImplementedError;
 import net.almson.fuse.FuseProtocol;
 import net.almson.fuse.FuseProtocol.*;
 import net.almson.fuse.LinuxOpenFlags;
+import net.almson.fuse.RawFileSystem;
 import static net.almson.util.LoopUtils.range;
 import static net.almson.util.MathUtils.divideRoundingUp;
 import net.almson.util.Time;
@@ -22,7 +23,7 @@ import ru.serce.jnrfuse.struct.FileStat;
  *
  * @author alex
  */
-public abstract class PathFileSystem<TFileHandle> extends FuseFS {
+public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     
     // final init()
     // final 
@@ -39,9 +40,9 @@ public abstract class PathFileSystem<TFileHandle> extends FuseFS {
     protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);
     
     
-    protected PathFileSystem (String fsName, String fsSubtype) {
-        super(fsName, fsSubtype);
-    }
+//    protected PathFileSystem (String fsName, String fsSubtype) {
+//        super(fsName, fsSubtype);
+//    }
     
     private static final int BLOCK_SIZE = 4096;
     private record Dentry(String path, long nodeid) {}
@@ -60,11 +61,11 @@ public abstract class PathFileSystem<TFileHandle> extends FuseFS {
     
     
     
-      protected @Override InitOut
-    init(InHeader requestHeader, InitIn request) {
+      public @Override InitOut
+    init(InHeader requestHeader, InitIn request, int bufferSize) {
         return new InitOut
             (FuseProtocol.VERSION, FuseProtocol.MINOR_VERSION
-            , MAX_PAGES*PAGE_SIZE
+            , bufferSize
             , FlagSet.of(InitFlag.BIG_WRITES)
             , (short)0
             , (short)0
@@ -74,7 +75,7 @@ public abstract class PathFileSystem<TFileHandle> extends FuseFS {
             , (short)0);
     }
     
-      protected final @Override EntryOut
+      public final @Override EntryOut
     lookup(InHeader requestHeader, LookupIn request) throws FuseFSError {
         Dentry dentry = computePath(requestHeader.nodeid(), request.filename());
         
@@ -101,7 +102,7 @@ public abstract class PathFileSystem<TFileHandle> extends FuseFS {
                 , attr.flags()));
     }
     
-      protected final @Override AttrOut
+      public final @Override AttrOut
     getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError {
         Dentry dentry = getPath(requestHeader.nodeid());
         Attributes attr = getattr(dentry.path());
@@ -123,7 +124,7 @@ public abstract class PathFileSystem<TFileHandle> extends FuseFS {
                 , attr.flags()));
     }
     
-      protected final @Override ReaddirOut
+      public final @Override ReaddirOut
     readdir(InHeader requestHeader, ReadIn request) throws FuseFSError {
         Dentry dentry = getPath(requestHeader.nodeid());
 //        TFileHandle fh = 
@@ -144,7 +145,7 @@ public abstract class PathFileSystem<TFileHandle> extends FuseFS {
         return new ReaddirOut(dirents);
     }
 
-      protected final @Override CreateOut 
+      public final @Override CreateOut 
     create(InHeader requestHeader, CreateIn request) throws FuseFSError {
         Dentry dentry = computePath(requestHeader.nodeid(), request.filename());
         
@@ -176,7 +177,7 @@ public abstract class PathFileSystem<TFileHandle> extends FuseFS {
                 , 0));
     }
 
-      protected @Override OpenOut 
+      public @Override OpenOut 
     open(InHeader requestHeader, OpenIn request) throws FuseFSError {
         Dentry dentry = getPath(requestHeader.nodeid());
         
@@ -189,14 +190,14 @@ public abstract class PathFileSystem<TFileHandle> extends FuseFS {
                 , 0);
     }
     
-      protected void 
+      public void 
     read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseFSError {
         var handle = idToFileHandle.get(request.fh());
 
         read(handle, request.offset(), request.size(), buffer); 
     }
     
-      protected final @Override WriteOut
+      public final @Override WriteOut
     write(InHeader requestHeader, WriteIn request, ByteBuffer buf) throws FuseFSError {
 //        Dentry dentry = getPath(requestHeader.nodeid());
         var handle = idToFileHandle.get(request.fh());

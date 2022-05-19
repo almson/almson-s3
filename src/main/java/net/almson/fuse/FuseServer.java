@@ -48,45 +48,22 @@ import net.almson.util.Tuple;
  * @author alex
  */
 @Slf4j
-public abstract class FuseFS {
-    
-    protected InitOut init(InHeader requestHeader, InitIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected EntryOut lookup(InHeader requestHeader, LookupIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected void forget(InHeader requestHeader, ForgetIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected EntryOut mknod(InHeader requestHeader, MknodIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected OpenOut open(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected void read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected WriteOut write(InHeader requestHeader, WriteIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected OpenOut opendir(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected ReaddirOut readdir(InHeader requestHeader, ReadIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected CreateOut create(InHeader requestHeader, CreateIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    
-        
-    protected static final int PAGE_SIZE = 4096; // need to dynamically fetch
-    protected static final short MAX_PAGES = 32;
-    
-    protected final Time ENTRY_TIMEOUT = Time.ZERO;
-    protected final Time ATTR_TIMEOUT = Time.ZERO;
-//    protected final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
-//    protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);
-    
+public class FuseServer {
     
     /**
      * 
      * @param fsName descriptive name to use as mount source
      * @param fsSubtype descriptive name for the filesystem type
      */
-    protected FuseFS(String fsName, String fsSubtype) {
+    public FuseServer(RawFileSystem fs) {
 //        assert fsName.matches("[a-zA-Z0-9-]+");
 //        assert fsSubtype.matches("[a-zA-Z0-9-]+");
-        if (!fsName.matches("[a-zA-Z0-9-]+"))
+        if (!fs.name().matches("[a-zA-Z0-9-]+"))
             throw new IllegalArgumentException("fsName should only contain alphanumeric chars and hyphen");
-        if (!fsSubtype.matches("[a-zA-Z0-9-]+"))
+        if (!fs.subtype().matches("[a-zA-Z0-9-]+"))
             throw new IllegalArgumentException("fsSubtype should only contain alphanumeric chars and hyphen");
         
-        this.fsName = fsName;
-        this.fsSubtype = fsSubtype;
+        this.fs = fs;
     }
     
     private interface CStdLib extends Library {
@@ -98,16 +75,20 @@ public abstract class FuseFS {
 //        int syscall(int number, Object... args);
     }
     
-    private static final Path FUSE_DEVICE_PATH = Path.of("/dev/fuse");
-    private static final int MAX_HEADER_SIZE = 4096;
+        
+    protected static final Path FUSE_DEVICE_PATH = Path.of("/dev/fuse");
+    protected static final int PAGE_SIZE = 4096; // need to dynamically fetch
+    protected static final short MAX_PAGES = 32;
+    protected static final int BUFFER_USEABLE_SIZE = MAX_PAGES*PAGE_SIZE;
+    protected static final int MAX_HEADER_SIZE = 4096;
+    protected static final int BUFFER_SIZE = BUFFER_USEABLE_SIZE + MAX_HEADER_SIZE;
     
-    private final String fsName;
-    private final String fsSubtype;
+    protected final RawFileSystem fs;
     
     private CStdLib c;
-    private Path mountPath;
-    private ByteChannel fuse;
-    private final ByteBuffer buffer = ByteBuffer.allocateDirect(MAX_PAGES*PAGE_SIZE+MAX_HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+    protected Path mountPath;
+    protected ByteChannel fuse;
+    protected final ByteBuffer buffer = ByteBuffer.allocateDirect(BUFFER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
     
     
       public void
@@ -181,7 +162,7 @@ public abstract class FuseFS {
             c = (CStdLib)Native.load(CStdLib.class);
         int uid = c.getuid();
         int gid = c.getgid();
-        Object[] args = { fsName, mountPoint.toString(), "fuse."+fsSubtype
+        Object[] args = { fs.name(), mountPoint.toString(), "fuse."+fs.subtype()
                 , 0x6L // NOSUID, NODEV
                 ,  "fd="+fd+",user_id="+uid+",group_id="+gid+","+String.join(",", kernelOptions) };
         log.debug("Calling mount({}, {}, {}, {}, {})", args);
@@ -227,7 +208,7 @@ public abstract class FuseFS {
 //        int uid = c.getuid();
 //        int gid = c.getgid();
         String[] args 
-                = {"-o", "fsname="+fsName+","+String.join(",", kernelOptions)
+                = {"-o", "fsname="+fs.name()+","+String.join(",", kernelOptions)
                   , mountPoint.toString() };
         log.debug("Calling fusermount {} {} {}", (Object[])args);
         try {
@@ -270,27 +251,27 @@ public abstract class FuseFS {
                     case INIT -> {
                         var request = new InitIn(buffer);
                         log.debug("{}", request);
-                        yield init(requestHeader, request);
+                        yield fs.init(requestHeader, request, BUFFER_USEABLE_SIZE);
                     }
                     case GETATTR -> {
                         var request = new GetattrIn(buffer);
                         log.debug("{}", request);
-                        yield getattr(requestHeader, request);
+                        yield fs.getattr(requestHeader, request);
                     }
                     case OPENDIR -> {
                         var request = new OpenIn(buffer);
                         log.debug("{}", request);
-                        yield opendir(requestHeader, request);
+                        yield fs.opendir(requestHeader, request);
                     }
                     case READDIR -> {
                         var request = new ReadIn(buffer, ReaddirFlag.class);
                         log.debug("{}", request);
-                        yield readdir(requestHeader, request);
+                        yield fs.readdir(requestHeader, request);
                     }
                     case LOOKUP -> {
                         var request = new LookupIn(buffer);
                         log.debug("{}", request);
-                        yield lookup(requestHeader, request);
+                        yield fs.lookup(requestHeader, request);
 
                     }
                     case CREATE -> {
@@ -298,37 +279,37 @@ public abstract class FuseFS {
                         log.debug("{}, Flags: 0%o, Mode: 0%o, Umask: 0%o"
                                 , request, request.flags().intValue()
                                 , request.mode().intValue(), request.umask());
-                        yield create(requestHeader, request);
+                        yield fs.create(requestHeader, request);
                     }
                     case MKNOD -> {
                         var request = new MknodIn(buffer);
                         log.debug("{}", request);
-                        yield mknod(requestHeader, request);
+                        yield fs.mknod(requestHeader, request);
                     }
                     case FORGET -> {
                         var request = new ForgetIn(buffer);
                         log.debug("{}", request);
-                        forget(requestHeader, request);
+                        fs.forget(requestHeader, request);
                         yield null; // no response
                     }
                     case OPEN -> {
                         var request = new OpenIn(buffer);
                         log.debug("{}", request);
-                        yield open(requestHeader, request);
+                        yield fs.open(requestHeader, request);
                     }
                     case READ -> {
                         var request = new ReadIn(buffer, ReadFlag.class);
                         log.debug("{}", request);
                         buffer.clear();
                         buffer.position(OutHeader.SIZE);
-                        read(requestHeader, request, buffer);
+                        fs.read(requestHeader, request, buffer);
                         var nReadBytes = buffer.position() - OutHeader.SIZE;
                         yield new ReadOut(nReadBytes);
                     }
                     case WRITE -> {
                         var request = new WriteIn(buffer);
                         log.debug("{}", request);
-                        yield write(requestHeader, request, buffer);
+                        yield fs.write(requestHeader, request, buffer);
                     }
                     default -> throw new FuseFSNotImplementedError();
                 };

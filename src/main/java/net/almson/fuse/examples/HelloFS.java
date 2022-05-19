@@ -2,29 +2,32 @@ package net.almson.fuse.examples;
 
 import java.nio.ByteBuffer;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FlagSet;
 import ru.serce.jnrfuse.struct.FileStat;
 import net.almson.fuse.FuseFSDoesntExistError;
 import net.almson.fuse.FuseFSError;
 import net.almson.fuse.LinuxOpenFlags;
-import net.almson.fuse.highlevel.Attributes;
-import net.almson.fuse.highlevel.PathFileSystem;
-import net.almson.fuse.highlevel.OpenResponse;
-import net.almson.fuse.highlevel.DirectoryEntry;
+import net.almson.fuse.fs.Attributes;
+import net.almson.fuse.fs.PathFileSystem;
+import net.almson.fuse.fs.OpenResponse;
+import net.almson.fuse.fs.DirectoryEntry;
 import net.almson.util.Time;
 
 /**
  */
 @Slf4j
-public class HelloFuse extends PathFileSystem<String> {
+public class HelloFS extends PathFileSystem<String> {
     
-    public HelloFuse() {
-        super("hello-fuse", "hello");
-    }
-
     public static final String HELLO_PATH = "hello";
     public static final String HELLO_STR = "Hello World!";
+    
+      public @Override String
+    name() { return "dummy"; }
+    
+      public @Override String
+    subtype() { return "hello-fuse"; }
 
       public @Override Attributes 
     getattr(String path) throws FuseFSError {
