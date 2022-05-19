@@ -9,18 +9,15 @@ import net.almson.fuse.FuseFSDoesntExistError;
 import net.almson.fuse.FuseFSError;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.highlevel.Attributes;
-import net.almson.fuse.highlevel.HighLevelFuseFS;
+import net.almson.fuse.highlevel.PathFileSystem;
 import net.almson.fuse.highlevel.OpenResponse;
 import net.almson.fuse.highlevel.DirectoryEntry;
 import net.almson.util.Time;
 
 /**
- * @author Sergey Tselovalnikov
- * @see <a href="http://fuse.sourceforge.net/helloworld.html">helloworld</a>
- * @since 31.05.15
  */
 @Slf4j
-public class HelloFuse extends HighLevelFuseFS<String> {
+public class HelloFuse extends PathFileSystem<String> {
     
     public HelloFuse() {
         super("hello-fuse", "hello");
@@ -31,7 +28,6 @@ public class HelloFuse extends HighLevelFuseFS<String> {
 
       public @Override Attributes 
     getattr(String path) throws FuseFSError {
-        log.info("getattr: {}", path);
         return switch (path) {
             case "" -> 
                 new Attributes

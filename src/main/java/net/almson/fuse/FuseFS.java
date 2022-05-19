@@ -49,7 +49,29 @@ import net.almson.util.Tuple;
  */
 @Slf4j
 public abstract class FuseFS {
+    
+    protected InitOut init(InHeader requestHeader, InitIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected EntryOut lookup(InHeader requestHeader, LookupIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected void forget(InHeader requestHeader, ForgetIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected EntryOut mknod(InHeader requestHeader, MknodIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected OpenOut open(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected void read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected WriteOut write(InHeader requestHeader, WriteIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected OpenOut opendir(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected ReaddirOut readdir(InHeader requestHeader, ReadIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected CreateOut create(InHeader requestHeader, CreateIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    
         
+    protected static final int PAGE_SIZE = 4096; // need to dynamically fetch
+    protected static final short MAX_PAGES = 32;
+    
+    protected final Time ENTRY_TIMEOUT = Time.ZERO;
+    protected final Time ATTR_TIMEOUT = Time.ZERO;
+//    protected final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
+//    protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);
+    
+    
     /**
      * 
      * @param fsName descriptive name to use as mount source
@@ -77,14 +99,7 @@ public abstract class FuseFS {
     }
     
     private static final Path FUSE_DEVICE_PATH = Path.of("/dev/fuse");
-    protected static final int PAGE_SIZE = 4096; // need to dynamically fetch
-    protected static final short MAX_PAGES = 32;
     private static final int MAX_HEADER_SIZE = 4096;
-    
-    protected final Time ENTRY_TIMEOUT = Time.ZERO;
-    protected final Time ATTR_TIMEOUT = Time.ZERO;
-//    protected final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
-//    protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);
     
     private final String fsName;
     private final String fsSubtype;
@@ -396,19 +411,4 @@ public abstract class FuseFS {
             throw FuseException.of(e);
         }
     }
-    
-    protected InitOut init(InHeader requestHeader, InitIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected EntryOut lookup(InHeader requestHeader, LookupIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    
-    protected ReaddirOut readdir(InHeader requestHeader, ReadIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    
-    protected CreateOut create(InHeader requestHeader, CreateIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected EntryOut mknod(InHeader requestHeader, MknodIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    
-    protected OpenOut open(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected OpenOut opendir(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected void forget(InHeader requestHeader, ForgetIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected void read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected WriteOut write(InHeader requestHeader, WriteIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
 }

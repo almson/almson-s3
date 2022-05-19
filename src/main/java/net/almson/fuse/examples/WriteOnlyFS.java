@@ -1,7 +1,7 @@
 package net.almson.fuse.examples;
 
 import java.nio.ByteBuffer;
-import net.almson.fuse.highlevel.HighLevelFuseFS;
+import net.almson.fuse.highlevel.PathFileSystem;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseFSDoesntExistError;
 import net.almson.fuse.FuseFSError;
@@ -14,7 +14,7 @@ import ru.serce.jnrfuse.struct.FileStat;
  *
  * @author alex
  */
-public class WriteOnlyFS extends HighLevelFuseFS<String> {
+public class WriteOnlyFS extends PathFileSystem<String> {
     
     public WriteOnlyFS (String fsName, String fsSubtype) {
         super(fsName, fsSubtype);

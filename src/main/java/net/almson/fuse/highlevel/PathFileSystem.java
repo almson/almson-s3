@@ -15,14 +15,17 @@ import net.almson.fuse.FuseProtocol.*;
 import net.almson.fuse.LinuxOpenFlags;
 import static net.almson.util.LoopUtils.range;
 import static net.almson.util.MathUtils.divideRoundingUp;
+import net.almson.util.Time;
 import ru.serce.jnrfuse.struct.FileStat;
 
 /**
  *
  * @author alex
  */
-public abstract class HighLevelFuseFS<TFileHandle> extends FuseFS {
+public abstract class PathFileSystem<TFileHandle> extends FuseFS {
     
+    // final init()
+    // final 
     protected abstract Attributes getattr(String path) throws FuseFSError;
     protected List<DirectoryEntry> readdir(String path, long offset) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected CreateResponse create(String path) throws FuseFSError { throw new FuseFSNotImplementedError(); }
@@ -30,8 +33,13 @@ public abstract class HighLevelFuseFS<TFileHandle> extends FuseFS {
     protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected void write(TFileHandle handle, ByteBuffer buf) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     
+//    protected final Time ENTRY_TIMEOUT = Time.ZERO;
+//    protected final Time ATTR_TIMEOUT = Time.ZERO;
+    protected final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
+    protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);
     
-    protected HighLevelFuseFS (String fsName, String fsSubtype) {
+    
+    protected PathFileSystem (String fsName, String fsSubtype) {
         super(fsName, fsSubtype);
     }
     
