@@ -6,8 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FlagSet;
 import ru.serce.jnrfuse.struct.FileStat;
-import net.almson.fuse.FuseFSDoesntExistError;
-import net.almson.fuse.FuseFSError;
+import net.almson.fuse.FuseErrorResponse;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.fs.Attributes;
 import net.almson.fuse.fs.PathFileSystem;
@@ -30,7 +29,7 @@ public class HelloFS extends PathFileSystem<String> {
     subtype() { return "hello-fuse"; }
 
       public @Override Attributes 
-    getattr(String path) throws FuseFSError {
+    getattr(String path) throws FuseErrorResponse {
         return switch (path) {
             case "" -> 
                 new Attributes
@@ -47,12 +46,12 @@ public class HelloFS extends PathFileSystem<String> {
                     , 0, 0, 0);
                 
             default ->
-                throw new FuseFSDoesntExistError();
+                throw new FuseErrorResponse.DoesntExist();
         };
     }
 
       public @Override List<DirectoryEntry>
-    readdir(String path, long offset) throws FuseFSError {
+    readdir(String path, long offset) throws FuseErrorResponse {
         if (offset == 1)
             return List.of();
         
@@ -73,23 +72,23 @@ public class HelloFS extends PathFileSystem<String> {
 //                        (HELLO_PATH
 //                        , new Attributes (FileStat.S_IFREG)));
             default ->
-                throw new FuseFSDoesntExistError();
+                throw new FuseErrorResponse.DoesntExist();
         };
     }
 
       public @Override OpenResponse<String>
-    open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseFSError {
+    open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse {
         return switch (path) {
             case HELLO_PATH ->
                 new OpenResponse<>(path, FlagSet.none());
                 
             default ->
-                throw new FuseFSDoesntExistError();
+                throw new FuseErrorResponse.DoesntExist();
         };
     }
 
       public @Override void
-    read(String path, long offset, int length, ByteBuffer buf) throws FuseFSError {
+    read(String path, long offset, int length, ByteBuffer buf) throws FuseErrorResponse {
         switch (path) {
             case HELLO_PATH -> {
                 byte[] bytes = HELLO_STR.getBytes();
@@ -103,7 +102,7 @@ public class HelloFS extends PathFileSystem<String> {
             }
                 
             default ->
-                throw new FuseFSDoesntExistError();
+                throw new FuseErrorResponse.DoesntExist();
         };
     }
 }

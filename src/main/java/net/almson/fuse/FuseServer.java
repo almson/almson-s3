@@ -281,11 +281,11 @@ public class FuseServer implements AutoCloseable {
                         log.debug("{}", request);
                         yield fs.write(requestHeader, request, buffer);
                     }
-                    default -> throw new FuseFSNotImplementedError();
+                    default -> throw new FuseErrorResponse.NotImplemented();
                 };
                 sendResponse(response, requestHeader, buffer);
             }
-            catch (FuseFSError e) {
+            catch (FuseErrorResponse e) {
                 sendErrorResponse(e.error, requestHeader, buffer);
             }
         }

@@ -5,8 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.fs.PathFileSystem;
 import net.almson.fuse.FlagSet;
-import net.almson.fuse.FuseFSDoesntExistError;
-import net.almson.fuse.FuseFSError;
+import net.almson.fuse.FuseErrorResponse;
 import net.almson.fuse.FuseProtocol.*;
 import net.almson.fuse.fs.Attributes;
 import net.almson.fuse.fs.CreateResponse;
@@ -30,9 +29,9 @@ public class WriteOnlyFS extends PathFileSystem<String> {
     subtype() { return "write-only-fs"; }
     
       public @Override Attributes
-    getattr(String path) throws FuseFSError {
+    getattr(String path) throws FuseErrorResponse {
         if (!created)
-            throw new FuseFSDoesntExistError();
+            throw new FuseErrorResponse.DoesntExist();
         else
             return new Attributes
                 (0

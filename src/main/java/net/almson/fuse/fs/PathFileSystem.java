@@ -7,9 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseServer;
-import net.almson.fuse.FuseFSDoesntExistError;
-import net.almson.fuse.FuseFSError;
-import net.almson.fuse.FuseFSNotImplementedError;
+import net.almson.fuse.FuseErrorResponse;
 import net.almson.fuse.FuseProtocol;
 import net.almson.fuse.FuseProtocol.*;
 import net.almson.fuse.LinuxOpenFlags;
@@ -28,12 +26,12 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     // final init()
     // final lookup()
     // final forget()
-    protected abstract Attributes getattr(String path) throws FuseFSError;
-    protected OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected void write(TFileHandle handle, ByteBuffer buf) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected List<DirectoryEntry> readdir(String path, long offset) throws FuseFSError { throw new FuseFSNotImplementedError(); }
-    protected CreateResponse create(String path) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected abstract Attributes getattr(String path) throws FuseErrorResponse;
+    protected OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    protected void write(TFileHandle handle, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    protected List<DirectoryEntry> readdir(String path, long offset) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    protected CreateResponse create(String path) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     
 //    protected final Time ENTRY_TIMEOUT = Time.ZERO;
 //    protected final Time ATTR_TIMEOUT = Time.ZERO;
@@ -77,7 +75,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     }
     
       public final @Override EntryOut
-    lookup(InHeader requestHeader, LookupIn request) throws FuseFSError {
+    lookup(InHeader requestHeader, LookupIn request) throws FuseErrorResponse {
         Dentry dentry = computePath(requestHeader.nodeid(), request.filename());
         
         Attributes attr = getattr(dentry.path());
@@ -104,7 +102,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     }
     
       public final @Override AttrOut
-    getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError {
+    getattr(InHeader requestHeader, GetattrIn request) throws FuseErrorResponse {
         Dentry dentry = getPath(requestHeader.nodeid());
         Attributes attr = getattr(dentry.path());
         return new AttrOut
@@ -126,7 +124,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     }
     
       public final @Override ReaddirOut
-    readdir(InHeader requestHeader, ReadIn request) throws FuseFSError {
+    readdir(InHeader requestHeader, ReadIn request) throws FuseErrorResponse {
         Dentry dentry = getPath(requestHeader.nodeid());
 //        TFileHandle fh = 
         
@@ -147,7 +145,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     }
 
       public final @Override CreateOut 
-    create(InHeader requestHeader, CreateIn request) throws FuseFSError {
+    create(InHeader requestHeader, CreateIn request) throws FuseErrorResponse {
         Dentry dentry = computePath(requestHeader.nodeid(), request.filename());
         
         CreateResponse r = create(dentry.path);
@@ -179,7 +177,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     }
 
       public @Override OpenOut 
-    open(InHeader requestHeader, OpenIn request) throws FuseFSError {
+    open(InHeader requestHeader, OpenIn request) throws FuseErrorResponse {
         Dentry dentry = getPath(requestHeader.nodeid());
         
         var r = open(dentry.path(), request.flags());
@@ -192,14 +190,14 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     }
     
       public void 
-    read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseFSError {
+    read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseErrorResponse {
         var handle = idToFileHandle.get(request.fh());
 
         read(handle, request.offset(), request.size(), buffer); 
     }
     
       public final @Override WriteOut
-    write(InHeader requestHeader, WriteIn request, ByteBuffer buf) throws FuseFSError {
+    write(InHeader requestHeader, WriteIn request, ByteBuffer buf) throws FuseErrorResponse {
 //        Dentry dentry = getPath(requestHeader.nodeid());
         var handle = idToFileHandle.get(request.fh());
         
@@ -213,10 +211,10 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     }
     
       private Dentry
-    getPath(long nodeId) throws FuseFSDoesntExistError {
+    getPath(long nodeId) throws FuseErrorResponse.DoesntExist {
         var path = nodeIdToPath.get(nodeId);
         if (path == null)
-            throw new FuseFSDoesntExistError();
+            throw new FuseErrorResponse.DoesntExist();
         
         return new Dentry(path, nodeId);
     }
