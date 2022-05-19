@@ -267,11 +267,11 @@ public abstract class FuseFS {
                         log.debug("{}", request);
                         yield opendir(requestHeader, request);
                     }
-    //                case READDIR -> {
-    //                    var request = new OpenIn(buffer);
-    //                    log.debug("{}", request);
-    //                    yield readdir(requestHeader, request);
-    //                }
+                    case READDIR -> {
+                        var request = new ReadIn(buffer, ReaddirFlag.class);
+                        log.debug("{}", request);
+                        yield readdir(requestHeader, request);
+                    }
                     case LOOKUP -> {
                         var request = new LookupIn(buffer);
                         log.debug("{}", request);
@@ -295,6 +295,20 @@ public abstract class FuseFS {
                         log.debug("{}", request);
                         forget(requestHeader, request);
                         yield null; // no response
+                    }
+                    case OPEN -> {
+                        var request = new OpenIn(buffer);
+                        log.debug("{}", request);
+                        yield open(requestHeader, request);
+                    }
+                    case READ -> {
+                        var request = new ReadIn(buffer, ReadFlag.class);
+                        log.debug("{}", request);
+                        buffer.clear();
+                        buffer.position(OutHeader.SIZE);
+                        read(requestHeader, request, buffer);
+                        var nReadBytes = buffer.position() - OutHeader.SIZE;
+                        yield new ReadOut(nReadBytes);
                     }
                     case WRITE -> {
                         var request = new WriteIn(buffer);
@@ -386,7 +400,7 @@ public abstract class FuseFS {
     protected InitOut init(InHeader requestHeader, InitIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected EntryOut lookup(InHeader requestHeader, LookupIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     
-    protected OpenOut readdir(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected ReaddirOut readdir(InHeader requestHeader, ReadIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     
     protected CreateOut create(InHeader requestHeader, CreateIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected EntryOut mknod(InHeader requestHeader, MknodIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
@@ -395,5 +409,6 @@ public abstract class FuseFS {
     protected OpenOut opendir(InHeader requestHeader, OpenIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected void forget(InHeader requestHeader, ForgetIn request) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected void read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     protected WriteOut write(InHeader requestHeader, WriteIn request, ByteBuffer buffer) throws FuseFSError { throw new FuseFSNotImplementedError(); }
 }

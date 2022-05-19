@@ -1,5 +1,7 @@
 package net.almson.fuse.highlevel;
 
+import net.almson.util.Time;
+
 /**
  *
  * @author alex
@@ -78,4 +80,36 @@ public record Attributes (
     int     flags    
 )
 {
+    public Attributes(
+            long    size,
+            Time    atime,
+            Time    mtime,
+            Time    ctime,
+            /** File type and mode. */
+            int     mode,
+            int     uid,
+            int     gid,
+            int     flags) {
+        
+        this (size
+            , atime.toSecondsInt()
+            , mtime.toSecondsInt()
+            , ctime.toSecondsInt()
+            , (int)(atime.toNanos() % 1_000_000_000)
+            , (int)(mtime.toNanos() % 1_000_000_000)
+            , (int)(ctime.toNanos() % 1_000_000_000)
+            , mode
+            , uid, gid
+            , flags);
+    }
+    public Attributes(
+            /** File type and mode. */
+            int     mode) {
+        
+        this (0
+            , 0, 0, 0
+            , 0, 0, 0
+            , mode
+            , 0, 0, 0);
+    }
 };

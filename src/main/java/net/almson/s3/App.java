@@ -63,7 +63,8 @@ public class App {
         
         FuseFS fuse = null;
         try {
-            fuse = new net.almson.fuse.examples.WriteOnlyFS(bucket, "almson-s3");
+//            fuse = new net.almson.fuse.examples.WriteOnlyFS(bucket, "almson-s3");
+            fuse = new net.almson.fuse.examples.HelloFuse();
             fuse.mount(mountPath, opts);
             fuse.runEventLoop();
             unmount(fuse);

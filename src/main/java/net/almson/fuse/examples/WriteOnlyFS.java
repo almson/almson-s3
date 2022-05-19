@@ -14,7 +14,7 @@ import ru.serce.jnrfuse.struct.FileStat;
  *
  * @author alex
  */
-public class WriteOnlyFS extends HighLevelFuseFS {
+public class WriteOnlyFS extends HighLevelFuseFS<String> {
     
     public WriteOnlyFS (String fsName, String fsSubtype) {
         super(fsName, fsSubtype);
@@ -51,7 +51,7 @@ public class WriteOnlyFS extends HighLevelFuseFS {
     }
     
       protected @Override void
-    write(String path, long fileHandle, ByteBuffer buf) {
+    write(String path, ByteBuffer buf) {
         
     }
     

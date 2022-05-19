@@ -2,6 +2,10 @@ package net.almson.fuse;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
+import java.util.Arrays;
+import java.util.stream.Stream;
+import static net.almson.util.LoopUtils.range;
+import static net.almson.util.MathUtils.roundUp;
 
 /**
  * Converted from linux/fuse.h with some things from libfuse fuse_kernel.h.
@@ -208,7 +212,20 @@ public final class FuseProtocol {
         int     padding
 //        int     spare[6];
     )
-    { }
+    {
+        final static int SIZE = 16;
+        public void write (ByteBuffer buf) {
+            buf.putLong(blocks);
+            buf.putLong(bfree);
+            buf.putLong(bavail);
+            buf.putLong(files);
+            buf.putLong(ffree);
+            buf.putInt(bsize);
+            buf.putInt(namelen);
+            buf.putInt(frsize);
+            buf.putInt(padding);
+        }
+    }
 
     public record FileLock (
         long    start,
@@ -217,7 +234,19 @@ public final class FuseProtocol {
         /** tgid. */
         int     pid
     )
-    { }
+    {
+        FileLock(ByteBuffer buf) {
+            this (buf.getLong(), buf.getLong(), buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+        final static int SIZE = 16;
+        public void write (ByteBuffer buf) {
+            buf.putLong(start);
+            buf.putLong(end);
+            buf.putInt(type);
+            buf.putInt(pid);
+        }
+    }
 
     /**
      * Indicates which fields of {@link SetattrIn} are valid.
@@ -239,9 +268,9 @@ public final class FuseProtocol {
 
     /**
      * Indicates properties of a file handle.
-     * Used by {@link OpenOut#open_flags}.
+     * Used by {@link OpenOut#fileHandleFlags}.
      */
-    public enum OpenFlag {
+    public enum FileHandleFlag {
         /** Bypass page cache for this open file. (FOPEN_DIRECT_IO) */
         DIRECT_IO, // 0
         /** Don't invalidate the data cache on open. (FOPEN_KEEP_CACHE) */
@@ -404,6 +433,36 @@ public final class FuseProtocol {
         RESERVED, // 0
         LOCKOWNER; // 1
     }
+    
+    /**
+     * Parameters of READDIR request.
+     * Used in {@link ReadIn#flags}.
+     */
+    public enum ReaddirFlag {
+        /**
+         * "Plus" mode.
+         *
+         * The kernel wants to prefill the inode cache during readdir.  The
+         * filesystem may honour this by filling in the attributes and setting
+         * FUSE_FILL_DIR_FLAGS for the filler function.  The filesystem may also
+         * just ignore this flag completely.
+         */
+        READDIR_PLUS; // 0,
+    };
+
+    public enum FillDirFlag {
+        /**
+         * "Plus" mode: all file attributes are valid
+         *
+         * The attributes are used by the kernel to prefill the inode cache
+         * during a readdir.
+         *
+         * It is okay to set FUSE_FILL_DIR_PLUS if FUSE_READDIR_PLUS is not set
+         * and vice versa.
+         */
+        RESERVED, // 0
+        FILL_DIR_PLUS; // 1
+    };
 
     /**
      * Indicates parameters of IOCTL requests and responses.
@@ -509,7 +568,7 @@ public final class FuseProtocol {
          * then send a {@link OpenOut} reply.
          * 
          * <p> The fh field is an opaque identifier that the kernel will
-         * use to refer to this resource.  The {@link OpenOut#open_flags} field is a
+         * use to refer to this resource.  The {@link OpenOut#fileHandleFlags} field is a
          * bit mask of any number of the flags that indicate
          * properties of this file handle to the kernel.
          * 
@@ -701,17 +760,12 @@ public final class FuseProtocol {
     static int FUSE_COMPAT_ENTRY_OUT_SIZE = 120;
 
     public record LookupIn (
-        String  path
+        String  filename
     )
     {
         LookupIn(ByteBuffer buf) {
-            this(readPayload(buf));
+            this(readString(buf));
             assert buf.remaining() == 0;
-        }
-        private static String readPayload(ByteBuffer buf) {
-            var requestPayload = new byte[buf.remaining()];
-            buf.get(requestPayload);
-            return new String(requestPayload, FILENAME_CHARSET);
         }
     }
 
@@ -757,13 +811,26 @@ public final class FuseProtocol {
         long    nodeid,
         long    nlookup
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 2*Long.SIZE;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(nodeid);
+            buf.putLong(nlookup);
+        }
+    }
 
     public record BatchForgetIn (
         int     count,
         int     dummy
     )
-    { }
+    {
+        BatchForgetIn(ByteBuffer buf) {
+            this (buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record GetattrIn (
         FlagSet<GetattrFlag> flags,
@@ -806,44 +873,94 @@ public final class FuseProtocol {
         int     rdev,
         int     umask,
         int     padding,
-        String  path
+        String  filename
     )
     {
         MknodIn(ByteBuffer buf) {
             this(FlagSet.of(buf.getInt(), PosixModeBits.class)
                 , buf.getInt(), buf.getInt(), buf.getInt()
-                , readPayload(buf));
+                , readString(buf));
             assert buf.remaining() == 0;
-        }
-        private static String readPayload(ByteBuffer buf) {
-            var requestPayload = new byte[buf.remaining()];
-            buf.get(requestPayload);
-            return new String(requestPayload, FILENAME_CHARSET);
         }
     }
 
     public record MkdirIn (
         int     mode,
-        int     umask
+        int     umask,
+        String  dirname
     )
-    { }
+    {
+        MkdirIn(ByteBuffer buf) {
+            this (buf.getInt(), buf.getInt(), readString(buf));
+            assert buf.remaining() == 0;
+        }
+    }
+
+    public record RmdirIn (
+        String  dirname
+    )
+    {
+        RmdirIn(ByteBuffer buf) {
+            this (readString(buf));
+            assert buf.remaining() == 0;
+        }
+    }
+
+    public record SymlinkIn (
+        String  sourceFilename,
+        String  targetPath
+    )
+    {
+        SymlinkIn(ByteBuffer buf) {
+            this (readString(buf), readString(buf));
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record RenameIn (
-        long    newdir
+        long    targetDirId,
+        String  sourceFilename,
+        String  targetFilename
     )
-    { }
+    {
+        RenameIn(ByteBuffer buf) {
+            this (buf.getLong(), readString(buf), readString(buf));
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record Rename2In (
         long    newdir,
         int     flags,
         int     padding
     )
-    { }
+    {
+        Rename2In(ByteBuffer buf) {
+            this (buf.getLong(), buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record LinkIn (
-        long    oldnodeid
+        long    sourceNodeid,
+        String  targetFilename
     )
-    { }
+    {
+        LinkIn(ByteBuffer buf) {
+            this (buf.getLong(), readString(buf));
+            assert buf.remaining() == 0;
+        }
+    }
+
+    public record UnlinkIn (
+        String  filename
+    )
+    {
+        UnlinkIn(ByteBuffer buf) {
+            this (readString(buf));
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record SetattrIn (
         FlagSet<SetattrValidFlag> valid,
@@ -863,7 +980,14 @@ public final class FuseProtocol {
         int     gid,
         int     unused5
     )
-    { }
+    {
+        SetattrIn(ByteBuffer buf) {
+            this(FlagSet.of(buf.getInt(), SetattrValidFlag.class)
+                , buf.getInt(), buf.getLong(), buf.getLong(), buf.getLong(), buf.getLong(), buf.getLong(), buf.getLong()
+                , buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record OpenIn (
         FlagSet<LinuxOpenFlags> flags,
@@ -882,7 +1006,7 @@ public final class FuseProtocol {
         FlagSet<PosixModeBits> mode,
         int     umask,
         int     padding,
-        String  path
+        String  filename
     )
     {
         CreateIn(ByteBuffer buf) {
@@ -917,7 +1041,7 @@ public final class FuseProtocol {
         /** Opaque identifier that the kernel will use to refer to this resource. */
         long    fh,
         /** Bit mask of any number of the flags that indicate properties of this file handle to the kernel. */
-        FlagSet<OpenFlag> open_flags,
+        FlagSet<FileHandleFlag> fileHandleFlags,
         int     padding
     )
         implements Response
@@ -926,7 +1050,7 @@ public final class FuseProtocol {
         public @Override int responseSize() { return SIZE; }
         public @Override void write (ByteBuffer buf) {
             buf.putLong(fh);
-            buf.putInt(open_flags.intValue());
+            buf.putInt(fileHandleFlags.intValue());
             buf.putInt(padding);
         }
     }
@@ -937,7 +1061,14 @@ public final class FuseProtocol {
         FlagSet<ReleaseFlag> release_flags,
         long    lock_owner
     )
-    { }
+    {
+        ReleaseIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getInt()
+                , FlagSet.of(buf.getInt(), ReleaseFlag.class)
+                , buf.getLong());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record FlushIn (
         long    fh,
@@ -945,18 +1076,33 @@ public final class FuseProtocol {
         int     padding,
         long    lock_owner
     )
-    { }
+    {
+        FlushIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getInt(), buf.getInt(), buf.getLong());
+            assert buf.remaining() == 0;
+        }
+    }
 
-    public record ReadIn (
+    public record ReadIn<TFlag extends Enum<TFlag>> (
         long    fh,
         long    offset,
         int     size,
-        int     read_flags,
+        FlagSet<TFlag> read_flags,
         long    lock_owner,
-        FlagSet<ReadFlag> flags,
+        int     flags, // FlagSet<TFlag> flags,
         int     padding
     )
-    { }
+    {
+        ReadIn(ByteBuffer buf, Class<TFlag> flagClazz) {
+            this(buf.getLong(), buf.getLong()
+                , buf.getInt()
+                , FlagSet.of(buf.getInt(), flagClazz)
+                , buf.getLong()
+                , buf.getInt() // FlagSet.of(buf.getInt(), flagClazz)
+                , buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     static int FUSE_COMPAT_WRITE_IN_SIZE = 24;
 
@@ -980,11 +1126,6 @@ public final class FuseProtocol {
                 , buf.getInt());
 //            assert buf.remaining() == 0;
         }
-//        private static String readPayload(ByteBuffer buf) {
-//            var requestPayload = new byte[buf.remaining()];
-//            buf.get(requestPayload);
-//            return new String(requestPayload, FILENAME_CHARSET);
-//        }
     }
 
     public record WriteOut (
@@ -1006,32 +1147,75 @@ public final class FuseProtocol {
     public record StatfsOut (
         Kstatfs st
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 0;
+        public @Override int responseSize() { return SIZE + Kstatfs.SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            st.write(buf);
+        }
+    }
 
     public record FsyncIn (
         long    fh,
         FlagSet<FsyncFlag> flags,
         int     padding
     )
-    { }
+    {
+        FsyncIn(ByteBuffer buf) {
+            this(buf.getLong()
+                , FlagSet.of(buf.getInt(), FsyncFlag.class)
+                , buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record SetxattrIn (
         int     size,
         int     flags
     )
-    { }
+    {
+        SetxattrIn(ByteBuffer buf) {
+            this(buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record GetxattrIn (
         int     size,
-        int     padding
+        int     padding,
+        String  filename
     )
-    { }
+    {
+        GetxattrIn(ByteBuffer buf) {
+            this(buf.getInt(), buf.getInt(), readString(buf));
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record GetxattrOut (
         int     size,
         int     padding
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 8;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putInt(size);
+            buf.putInt(padding);
+        }
+    }
+
+    public record RemovexattrIn (
+        String  filename
+    )
+    {
+        RemovexattrIn(ByteBuffer buf) {
+            this(readString(buf));
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record LkIn (
         long    fh,
@@ -1040,18 +1224,37 @@ public final class FuseProtocol {
         int     lk_flags,
         int     padding
     )
-    { }
+    {
+        LkIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getLong()
+                , new FileLock(buf)
+                , buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record LkOut (
         FileLock lk
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 0;
+        public @Override int responseSize() { return SIZE + FileLock.SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            lk.write(buf);
+        }
+    }
 
     public record AccessIn (
         int     mask,
         int     padding
     )
-    { }
+    {
+        AccessIn(ByteBuffer buf) {
+            this (buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
     
     /** Init request. */
     public record InitIn ( // struct fuse_init_in
@@ -1114,7 +1317,13 @@ public final class FuseProtocol {
         int     unused,
         FlagSet<CuseInitFlag> flags
     )
-    { }
+    {
+        CuseInitIn(ByteBuffer buf) {
+            this(buf.getInt(), buf.getInt(), buf.getInt()
+                , FlagSet.of(buf.getInt(), CuseInitFlag.class));
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record CuseInitOut (
         int     major,
@@ -1129,24 +1338,55 @@ public final class FuseProtocol {
         int     dev_minor
 //        int     spare[10]
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 8*Integer.BYTES;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putInt(major);
+            buf.putInt(minor);
+            buf.putInt(unused);
+            buf.putInt(flags.intValue());
+            buf.putInt(max_read);
+            buf.putInt(max_write);
+            buf.putInt(dev_major);
+            buf.putInt(dev_minor);
+        }
+    }
 
     public record InterruptIn (
         long    unique
     )
-    { }
+    {
+        InterruptIn(ByteBuffer buf) {
+            this (buf.getLong());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record BmapIn (
         long    block,
         int     blocksize,
         int     padding
     )
-    { }
+    {
+        BmapIn(ByteBuffer buf) {
+            this (buf.getLong(), buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record BmapOut (
         long    block
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 1*Long.BYTES;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(block);
+        }
+    }
 
     public record IoctlIn (
         long    fh,
@@ -1156,7 +1396,13 @@ public final class FuseProtocol {
         int     in_size,
         int     out_size
     )
-    { }
+    {
+        IoctlIn(ByteBuffer buf) {
+            this(buf.getLong(), FlagSet.of(buf.getInt(), IoctlFlag.class)
+                , buf.getInt(), buf.getLong(), buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record IoctlIovec (
         long    base,
@@ -1170,7 +1416,17 @@ public final class FuseProtocol {
         int     in_iovs,
         int     out_iovs
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 4*Integer.SIZE;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putInt(result);
+            buf.putInt(flags.intValue());
+            buf.putInt(in_iovs);
+            buf.putInt(out_iovs);
+        }
+    }
 
     public record PollIn (
         long    fh,
@@ -1178,18 +1434,40 @@ public final class FuseProtocol {
         FlagSet<PollFlag> flags,
         int     events
     )
-    { }
+    {
+        PollIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getLong()
+                , FlagSet.of(buf.getInt()
+                , PollFlag.class), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record PollOut (
         int     revents,
         int     padding
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 2*Integer.SIZE;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putInt(revents);
+            buf.putInt(padding);
+        }
+    }
 
     public record NotifyPollWakeupOut (
         long    kh
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 1*Long.BYTES;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(kh);
+        }
+    }
 
     public record FallocateIn (
         long    fh,
@@ -1198,7 +1476,13 @@ public final class FuseProtocol {
         int     mode,
         int     padding
     )
-    { }
+    {
+        FallocateIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getLong(), buf.getLong()
+                , buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     /**
      * Every message that is read by the daemon begins with this header.
@@ -1247,27 +1531,94 @@ public final class FuseProtocol {
             buf.putLong(unique);
         }
     }
+    
+    public record ReadOut(
+//        byte[] data
+        int nReadBytes
+    )
+        implements Response
+    {
+        public @Override int responseSize() { 
+            return nReadBytes; 
+        }
+        public @Override void write (ByteBuffer buf) {
+            // to avoid unnecessary copies, we only pretend to write
+//            buf.put(data);
+            buf.position(buf.position() + nReadBytes);
+        }
+    }
+    
+    public record ReaddirOut(
+        Dirent[] entries
+    )
+        implements Response
+    {
+        public @Override int responseSize() { 
+            return Stream.of(entries).mapToInt(e -> e.responseSize()).sum(); 
+        }
+        public @Override void write (ByteBuffer buf) {
+            for (int i : range(entries.length))
+                entries[i].write(buf);
+        }
+        public @Override String toString() {
+            return Arrays.toString(entries);
+        }
+    }
 
     public record Dirent (
-        long    ino,
-        long    off,
-        int     namelen,
+        long    nodeid,
+        long    nextOffset,
+//        int     namelen, // this is calculated from `name`
         int     type,
-        byte[]  name
+//        byte[]  name
+        String  name
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 2*Long.BYTES + 2*Integer.BYTES;
+//        public @Override int responseSize() { return SIZE + name.length; }
+        public @Override int responseSize() { return roundUp(SIZE + name.getBytes(FILENAME_CHARSET).length, Long.BYTES); }
+        public @Override void write (ByteBuffer buf) {
+            var name = this.name.getBytes(FILENAME_CHARSET);
 
-//    #define FUSE_NAME_OFFSET offsetof(struct fuse_dirent, name)
-//    #define FUSE_DIRENT_ALIGN(x) \
-//        (((x) + sizeof(long) - 1) & ~(sizeof(long) - 1))
-//    #define FUSE_DIRENT_SIZE(d) \
-//        FUSE_DIRENT_ALIGN(FUSE_NAME_OFFSET + (d)->namelen)
+            buf.putLong(nodeid);
+            buf.putLong(nextOffset);
+            buf.putInt(name.length);
+            buf.putInt(type);
+            buf.put(name);
+            
+            var alignedLength = roundUp(buf.position(), Long.BYTES);
+            var padding = alignedLength - buf.position();
+            for (int i : range (padding))
+                buf.put((byte)0);
+        }
+    }
 
+//    public record ReaddirplusOut(
+//        Direntplus[] entries
+//    )
+//        implements Response
+//    {
+//        public @Override int responseSize() { 
+//            return Stream.of(entries).mapToInt(e -> e.responseSize()).sum(); 
+//        }
+//        public @Override void write (ByteBuffer buf) {
+//            for (int i : range(entries.length))
+//                entries[i].write(buf);
+//        }
+//    }
+    
     public record Direntplus (
         EntryOut entry_out,
         Dirent dirent
     )
-    { }
+    {
+//        final static int SIZE = EntryOut.SIZE + Dirent.SIZE;
+//        public void write (ByteBuffer buf) {
+//            entry_out.write(buf);
+//            dirent.write(buf);
+//        }
+    }
 
 //    #define FUSE_NAME_OFFSET_DIRENTPLUS \
 //        offsetof(struct fuse_direntplus, dirent.name)
@@ -1279,14 +1630,32 @@ public final class FuseProtocol {
         long    off,
         long    len
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 3*Long.BYTES;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(ino);
+            buf.putLong(off);
+            buf.putLong(len);
+        }
+    }
 
     public record NotifyInvalEntryOut (
         long    parent,
         int     namelen,
         int     padding
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 1*Long.BYTES + 2*Integer.BYTES;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(parent);
+            buf.putInt(namelen);
+            buf.putInt(padding);
+        }
+    }
 
     public record NotifyDeleteOut (
         long    parent,
@@ -1294,7 +1663,17 @@ public final class FuseProtocol {
         int     namelen,
         int     padding
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 2*Long.BYTES + 2*Integer.BYTES;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(parent);
+            buf.putLong(child);
+            buf.putInt(namelen);
+            buf.putInt(padding);
+        }
+    }
 
     public record NotifyStoreOut (
         long    nodeid,
@@ -1302,7 +1681,17 @@ public final class FuseProtocol {
         int     size,
         int     padding
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 2*Long.BYTES + 2*Integer.BYTES;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(nodeid);
+            buf.putLong(offset);
+            buf.putInt(size);
+            buf.putInt(padding);
+        }
+    }
 
     public record NotifyRetrieveOut (
         long    notify_unique,
@@ -1311,7 +1700,18 @@ public final class FuseProtocol {
         int     size,
         int     padding
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 16;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(notify_unique);
+            buf.putLong(nodeid);
+            buf.putLong(offset);
+            buf.putInt(size);
+            buf.putInt(padding);
+        }
+    }
 
     /* Matches the size of WriteIn. */
     public record NotifyRetrieveIn (
@@ -1322,7 +1722,13 @@ public final class FuseProtocol {
         long    dummy3,
         long    dummy4
     )
-    { }
+    {
+        NotifyRetrieveIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getLong(), buf.getInt()
+                , buf.getInt(), buf.getLong(), buf.getLong());
+            assert buf.remaining() == 0;
+        }
+    }
 
 //    /* Device ioctls: */
 //    #define FUSE_DEV_IOC_CLONE	_IOR(229, 0, uint32_t)
@@ -1333,12 +1739,24 @@ public final class FuseProtocol {
         int     whence,
         int     padding
     )
-    { }
+    {
+        LseekIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getLong(), buf.getInt(), buf.getInt());
+            assert buf.remaining() == 0;
+        }
+    }
 
     public record LseekOut (
         long    offset
     )
-    { }
+        implements Response
+    {
+        final static int SIZE = 1*Long.SIZE;
+        public @Override int responseSize() { return SIZE; }
+        public @Override void write (ByteBuffer buf) {
+            buf.putLong(offset);
+        }
+    }
 
     public record CopyFileRangeIn (
         long    fh_in,
@@ -1349,5 +1767,22 @@ public final class FuseProtocol {
         long    len,
         long    flags
     )
-    { }
+    {
+        CopyFileRangeIn(ByteBuffer buf) {
+            this(buf.getLong(), buf.getLong(), buf.getLong(), buf.getLong(), buf.getLong()
+                , buf.getLong(), buf.getLong());
+            assert buf.remaining() == 0;
+        }
+    }
+    
+    private static String readString(ByteBuffer buf) {
+        ByteBuffer slice = buf.slice();
+        int len = 0;
+        while(buf.hasRemaining())
+            if (buf.get() == 0x00)
+                break;
+            else
+                len++;
+        return FILENAME_CHARSET.decode(slice.limit(len)).toString();
+    }
 }

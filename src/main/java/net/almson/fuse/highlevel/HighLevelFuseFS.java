@@ -1,6 +1,7 @@
 package net.almson.fuse.highlevel;
 
 import java.nio.ByteBuffer;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -8,8 +9,11 @@ import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseFS;
 import net.almson.fuse.FuseFSDoesntExistError;
 import net.almson.fuse.FuseFSError;
+import net.almson.fuse.FuseFSNotImplementedError;
 import net.almson.fuse.FuseProtocol;
 import net.almson.fuse.FuseProtocol.*;
+import net.almson.fuse.LinuxOpenFlags;
+import static net.almson.util.LoopUtils.range;
 import static net.almson.util.MathUtils.divideRoundingUp;
 import ru.serce.jnrfuse.struct.FileStat;
 
@@ -17,18 +21,21 @@ import ru.serce.jnrfuse.struct.FileStat;
  *
  * @author alex
  */
-public abstract class HighLevelFuseFS extends FuseFS {
+public abstract class HighLevelFuseFS<TFileHandle> extends FuseFS {
     
     protected abstract Attributes getattr(String path) throws FuseFSError;
-    protected abstract CreateResponse create(String path) throws FuseFSError;
-    protected abstract void write(String path, long fileHandle, ByteBuffer buf) throws FuseFSError;
+    protected List<DirectoryEntry> readdir(String path, long offset) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected CreateResponse create(String path) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseFSError { throw new FuseFSNotImplementedError(); }
+    protected void write(TFileHandle handle, ByteBuffer buf) throws FuseFSError { throw new FuseFSNotImplementedError(); }
     
     
     protected HighLevelFuseFS (String fsName, String fsSubtype) {
         super(fsName, fsSubtype);
     }
     
-    private static final int BLOCK_SIZE = 512;
+    private static final int BLOCK_SIZE = 4096;
     private record Dentry(String path, long nodeid) {}
     
     private final Map<String, Long> pathToNodeId = new ConcurrentHashMap<>();
@@ -38,6 +45,10 @@ public abstract class HighLevelFuseFS extends FuseFS {
         pathToNodeId.put("", FuseProtocol.ROOT_ID);
         nodeIdToPath.put(FuseProtocol.ROOT_ID, "");
     }
+    
+//    private final Map<String, Long> fileHandleToId = new ConcurrentHashMap<>();
+    private final Map<Long, TFileHandle> idToFileHandle = new ConcurrentHashMap<>();
+    private final AtomicLong fileHandleIdGenerator = new AtomicLong();
     
     
     
@@ -57,7 +68,7 @@ public abstract class HighLevelFuseFS extends FuseFS {
     
       protected final @Override EntryOut
     lookup(InHeader requestHeader, LookupIn request) throws FuseFSError {
-        Dentry dentry = computePath(requestHeader.nodeid(), request.path());
+        Dentry dentry = computePath(requestHeader.nodeid(), request.filename());
         
         Attributes attr = getattr(dentry.path());
         
@@ -81,10 +92,53 @@ public abstract class HighLevelFuseFS extends FuseFS {
                 , BLOCK_SIZE
                 , attr.flags()));
     }
+    
+      protected final @Override AttrOut
+    getattr(InHeader requestHeader, GetattrIn request) throws FuseFSError {
+        Dentry dentry = getPath(requestHeader.nodeid());
+        Attributes attr = getattr(dentry.path());
+        return new AttrOut
+            (ATTR_TIMEOUT.toSecondsInt()
+            , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
+            , 0
+            , new Attr
+                (dentry.nodeid()
+                , attr.size()
+                , divideRoundingUp(attr.size(), BLOCK_SIZE)
+                , attr.atime(), attr.mtime(), attr.ctime()
+                , attr.atimensec(), attr.mtimensec(), attr.ctimensec()
+                , attr.mode()
+                , (((attr.mode() & FileStat.S_IFDIR) != 0) ? 2 : 1)
+                , attr.uid(), attr.gid()
+                , 0
+                , BLOCK_SIZE
+                , attr.flags()));
+    }
+    
+      protected final @Override ReaddirOut
+    readdir(InHeader requestHeader, ReadIn request) throws FuseFSError {
+        Dentry dentry = getPath(requestHeader.nodeid());
+//        TFileHandle fh = 
+        
+        List<DirectoryEntry> entries = readdir(dentry.path(), request.offset());
+        
+        var dirents = new Dirent[entries.size()];
+        for (int i : range(entries.size())) {
+            var e = entries.get(i);
+            var childDentry = computePath(requestHeader.nodeid(), e.name());
+            dirents[i] = new Dirent
+                (childDentry.nodeid()
+                , i+1
+                , (e.attr().mode() & FileStat.S_IFMT) >> 12
+                , e.name());
+        }
+        
+        return new ReaddirOut(dirents);
+    }
 
       protected final @Override CreateOut 
     create(InHeader requestHeader, CreateIn request) throws FuseFSError {
-        Dentry dentry = computePath(requestHeader.nodeid(), request.path());
+        Dentry dentry = computePath(requestHeader.nodeid(), request.filename());
         
         CreateResponse r = create(dentry.path);
         
@@ -110,18 +164,41 @@ public abstract class HighLevelFuseFS extends FuseFS {
                     , r.attr().flags()))
             , new OpenOut
                 (r.fh()
-                , r.open_flags()
+                , r.fileHandleFlags()
                 , 0));
+    }
+
+      protected @Override OpenOut 
+    open(InHeader requestHeader, OpenIn request) throws FuseFSError {
+        Dentry dentry = getPath(requestHeader.nodeid());
+        
+        var r = open(dentry.path(), request.flags());
+        long fh = createFileHandleId(r.fileHandle());
+        
+        return new OpenOut
+                (fh
+                , r.flags()
+                , 0);
+    }
+    
+      protected void 
+    read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseFSError {
+        var handle = idToFileHandle.get(request.fh());
+
+        read(handle, request.offset(), request.size(), buffer); 
     }
     
       protected final @Override WriteOut
     write(InHeader requestHeader, WriteIn request, ByteBuffer buf) throws FuseFSError {
-        Dentry dentry = getPath(requestHeader.nodeid());
+//        Dentry dentry = getPath(requestHeader.nodeid());
+        var handle = idToFileHandle.get(request.fh());
         
-        write (dentry.path, request.fh(), buf);
+        var pos = buf.position();
+        write (handle, buf);
+        var written = buf.position() - pos;
         
         return new WriteOut
-            (request.size()
+            (written
             , 0);
     }
     
@@ -135,12 +212,12 @@ public abstract class HighLevelFuseFS extends FuseFS {
     }
     
       private Dentry
-    computePath(long parentNodeId, String childPath) {
+    computePath(long parentNodeId, String filename) {
         var parentPath = nodeIdToPath.get(parentNodeId);
         if (parentPath == null)
             throw new AssertionError("Parent inode " + parentNodeId + " not in cache.");
         
-        var path = parentPath + "/" + childPath;
+        var path = parentPath + (parentNodeId != FuseProtocol.ROOT_ID ? "/" : "") + filename;
         var ino = pathToNodeId.get(path);
         if (ino == null) {
             ino = nodeIdGenerator.incrementAndGet();
@@ -153,5 +230,45 @@ public abstract class HighLevelFuseFS extends FuseFS {
         }
         
         return new Dentry(path, ino);
+    }
+    
+      private long
+    createFileHandleId(TFileHandle fileHandle) {
+        var id = fileHandleIdGenerator.incrementAndGet();
+        var oldFh = idToFileHandle.put(id, fileHandle);
+        assert oldFh == null;
+        return id;
+//        var ino = pathToNodeId.get(fileHandle);
+//        if (ino == null) {
+//            ino = nodeIdGenerator.incrementAndGet();
+//            var existing = pathToNodeId.put(path, ino);
+//            if (existing == null)
+//                nodeIdToPath.put(ino, path);
+//            else
+//                // concurrent conflict
+//                ino = existing;
+//        }
+//        
+//        return new Dentry(path, ino);
+    }
+    
+      private TFileHandle
+    getFileHandle(long id) {
+        var fh = idToFileHandle.get(id);
+//        if (fh == null)
+//            throw new FuseFS
+        return fh;
+//        var ino = pathToNodeId.get(fileHandle);
+//        if (ino == null) {
+//            ino = nodeIdGenerator.incrementAndGet();
+//            var existing = pathToNodeId.put(path, ino);
+//            if (existing == null)
+//                nodeIdToPath.put(ino, path);
+//            else
+//                // concurrent conflict
+//                ino = existing;
+//        }
+//        
+//        return new Dentry(path, ino);
     }
 }
