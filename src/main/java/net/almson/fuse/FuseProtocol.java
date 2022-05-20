@@ -40,7 +40,8 @@ public final class FuseProtocol {
     public static int MINOR_VERSION = 32;
 
     /** The node ID of the root inode. */
-    public static long ROOT_ID = 1;
+    public static long ROOT_NODEID = 1;
+    public static long UNKNOWN_NODEID = 0;
     
     static final Charset FILENAME_CHARSET = Charset.forName(System.getProperty("sun.jnu.encoding"));
     
@@ -1593,37 +1594,36 @@ public final class FuseProtocol {
                 buf.put((byte)0);
         }
     }
-
-//    public record ReaddirplusOut(
-//        Direntplus[] entries
-//    )
-//        implements Response
-//    {
-//        public @Override int responseSize() { 
-//            return Stream.of(entries).mapToInt(e -> e.responseSize()).sum(); 
-//        }
-//        public @Override void write (ByteBuffer buf) {
-//            for (int i : range(entries.length))
-//                entries[i].write(buf);
-//        }
-//    }
     
-    public record Direntplus (
-        EntryOut entry_out,
-        Dirent dirent
+    public record ReaddirplusOut(
+        ReaddirplusEntry[] entries
     )
+        implements Response
     {
-//        final static int SIZE = EntryOut.SIZE + Dirent.SIZE;
-//        public void write (ByteBuffer buf) {
-//            entry_out.write(buf);
-//            dirent.write(buf);
-//        }
+        public @Override int responseSize() { 
+            return Stream.of(entries).mapToInt(e -> e.responseSize()).sum(); 
+        }
+        public @Override void write (ByteBuffer buf) {
+            for (int i : range(entries.length))
+                entries[i].write(buf);
+        }
+        public @Override String toString() {
+            return Arrays.toString(entries);
+        }
     }
 
-//    #define FUSE_NAME_OFFSET_DIRENTPLUS \
-//        offsetof(struct fuse_direntplus, dirent.name)
-//    #define FUSE_DIRENTPLUS_SIZE(d) \
-//        FUSE_DIRENT_ALIGN(FUSE_NAME_OFFSET_DIRENTPLUS + (d)->dirent.namelen)
+    public record ReaddirplusEntry (
+        EntryOut entry,
+        Dirent  dirent
+    )
+        implements Response
+    {
+        public @Override int responseSize() { return entry.responseSize() + dirent.responseSize(); }
+        public @Override void write (ByteBuffer buf) {
+            entry.write(buf);
+            dirent.write(buf);
+        }
+    }
 
     public record NotifyInvalInodeOut (
         long    ino,

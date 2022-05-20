@@ -1,5 +1,6 @@
 package net.almson.fuse.fs;
 
+import lombok.experimental.PackagePrivate;
 import net.almson.util.Time;
 
 /**
@@ -80,6 +81,11 @@ public record Attributes (
     int     flags    
 )
 {
+    @PackagePrivate static Attributes NULL 
+        = new Attributes 
+            (0, 0, 0, 0, 0
+            , 0, 0, 0, 0, 0, 0);
+    
     public Attributes(
             long    size,
             Time    atime,

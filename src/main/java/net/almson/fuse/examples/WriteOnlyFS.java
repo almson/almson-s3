@@ -6,7 +6,6 @@ import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.fs.PathFileSystem;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseErrorResponse;
-import net.almson.fuse.FuseProtocol.*;
 import net.almson.fuse.fs.Attributes;
 import net.almson.fuse.fs.CreateResponse;
 import ru.serce.jnrfuse.struct.FileStat;

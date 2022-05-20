@@ -21,6 +21,18 @@ public class HelloFS extends PathFileSystem<String> {
     
     public static final String HELLO_PATH = "hello";
     public static final String HELLO_STR = "Hello World!";
+    public static final Attributes HELLO_DIR_ATTR
+            = new Attributes
+                    (0
+                    , Time.ZERO, Time.ZERO, Time.ZERO
+                    , FileStat.S_IFDIR | 0755
+                    , 0, 0, 0);
+    public static final Attributes HELLO_FILE_ATTR
+            = new Attributes 
+                    (HELLO_STR.getBytes().length
+                    , Time.ZERO, Time.ZERO, Time.ZERO
+                    , FileStat.S_IFREG | 0444
+                    , 0, 0, 0);
     
       public @Override String
     name() { return "dummy"; }
@@ -31,22 +43,9 @@ public class HelloFS extends PathFileSystem<String> {
       public @Override Attributes 
     getattr(String path) throws FuseErrorResponse {
         return switch (path) {
-            case "" -> 
-                new Attributes
-                    (0
-                    , Time.ZERO, Time.ZERO, Time.ZERO
-                    , FileStat.S_IFDIR | 0755
-                    , 0, 0, 0);
-                
-            case HELLO_PATH ->
-                new Attributes 
-                    (HELLO_STR.getBytes().length
-                    , Time.ZERO, Time.ZERO, Time.ZERO
-                    , FileStat.S_IFREG | 0444
-                    , 0, 0, 0);
-                
-            default ->
-                throw new FuseErrorResponse.DoesntExist();
+            case "" -> HELLO_DIR_ATTR;
+            case HELLO_PATH -> HELLO_FILE_ATTR;
+            default -> throw new FuseErrorResponse.DoesntExist();
         };
     }
 
@@ -57,10 +56,7 @@ public class HelloFS extends PathFileSystem<String> {
         
         return switch (path) {
             case "" ->
-                List.of
-                    (new DirectoryEntry
-                        (HELLO_PATH
-                        , new Attributes (FileStat.S_IFREG)));
+                List.of (new DirectoryEntry (HELLO_PATH, HELLO_FILE_ATTR));
 //                List.of
 //                    (new DirectoryEntry
 //                        ("."
@@ -97,7 +93,7 @@ public class HelloFS extends PathFileSystem<String> {
                     if (offset + length > size) {
                         length = (int)(size - offset);
                     }
-                    buf.put(bytes, 0, bytes.length);
+                    buf.put(bytes, (int)offset, length);
                 }
             }
                 

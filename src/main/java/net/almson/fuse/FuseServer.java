@@ -238,6 +238,11 @@ public class FuseServer implements AutoCloseable {
                         log.debug("{}", request);
                         yield fs.readdir(requestHeader, request);
                     }
+                    case READDIRPLUS -> {
+                        var request = new ReadIn(buffer, ReaddirFlag.class);
+                        log.debug("{}", request);
+                        yield fs.readdirplus(requestHeader, request);
+                    }
                     case LOOKUP -> {
                         var request = new LookupIn(buffer);
                         log.debug("{}", request);

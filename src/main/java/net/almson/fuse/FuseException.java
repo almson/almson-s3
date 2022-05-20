@@ -48,6 +48,8 @@ public class FuseException extends Exception {
     of(IOException e) {
         if (e instanceof AsynchronousCloseException)
             return new FuseUnmountedException ("Filesystem been unmounted.", e);
+        if (e.getMessage() == null)
+            return new FuseException(e);
         
         return switch (e.getMessage()) {
             case "Argument list too long" // Errno.E2BIG // Hasn't been observed

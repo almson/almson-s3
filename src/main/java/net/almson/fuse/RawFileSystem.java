@@ -22,5 +22,6 @@ public interface RawFileSystem {
     default WriteOut write(InHeader requestHeader, WriteIn request, ByteBuffer buffer) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default OpenOut opendir(InHeader requestHeader, OpenIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default ReaddirOut readdir(InHeader requestHeader, ReadIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    default ReaddirplusOut readdirplus(InHeader requestHeader, ReadIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default CreateOut create(InHeader requestHeader, CreateIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
 }
