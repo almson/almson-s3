@@ -43,9 +43,12 @@ public class HelloFS extends PathFileSystem<String> {
       public @Override Attributes 
     getattr(String path) throws FuseErrorResponse {
         return switch (path) {
-            case "" -> HELLO_DIR_ATTR;
-            case HELLO_PATH -> HELLO_FILE_ATTR;
-            default -> throw new FuseErrorResponse.DoesntExist();
+            case "" -> 
+                HELLO_DIR_ATTR;
+            case HELLO_PATH -> 
+                HELLO_FILE_ATTR;
+            default -> 
+                throw new FuseErrorResponse.DoesntExist();
         };
     }
 
@@ -56,17 +59,7 @@ public class HelloFS extends PathFileSystem<String> {
         
         return switch (path) {
             case "" ->
-                List.of (new DirectoryEntry (HELLO_PATH, HELLO_FILE_ATTR));
-//                List.of
-//                    (new DirectoryEntry
-//                        ("."
-//                        , new Attributes (FileStat.S_IFDIR))
-//                    , new DirectoryEntry
-//                        (".."
-//                        , new Attributes (FileStat.S_IFDIR))
-//                    , new DirectoryEntry
-//                        (HELLO_PATH
-//                        , new Attributes (FileStat.S_IFREG)));
+                List.of (new DirectoryEntry (HELLO_PATH, 1, HELLO_FILE_ATTR));
             default ->
                 throw new FuseErrorResponse.DoesntExist();
         };

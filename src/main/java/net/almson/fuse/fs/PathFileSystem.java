@@ -1,6 +1,7 @@
 package net.almson.fuse.fs;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,6 +57,10 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     {
         pathToNodeId.put("", FuseProtocol.ROOT_NODEID);
         nodeIdToPath.put(FuseProtocol.ROOT_NODEID, "");
+        pathToNodeId.put(".", FuseProtocol.UNKNOWN_NODEID);
+        nodeIdToPath.put(FuseProtocol.UNKNOWN_NODEID, ".");
+        pathToNodeId.put("..", FuseProtocol.UNKNOWN_NODEID);
+        nodeIdToPath.put(FuseProtocol.UNKNOWN_NODEID, "..");
     }
     
 //    private final Map<String, Long> fileHandleToId = new ConcurrentHashMap<>();
@@ -143,7 +148,13 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         String path = getPath(nodeid);
 //        TFileHandle fh = 
         
-        List<DirectoryEntry> entries = readdir(path, request.offset());
+        List<DirectoryEntry> entries = new ArrayList<>();
+        if (request.offset() == 0) {
+            entries.add(new DirectoryEntry (".", 0, Attributes.NULL));
+            entries.add(new DirectoryEntry ("..", 0, Attributes.NULL));
+        }
+        
+        entries.addAll (readdir(path, request.offset()));
         
         var dirents = new Dirent[entries.size()];
         for (int i : range(entries.size())) {
@@ -151,8 +162,8 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
             var childPath = getPath(requestHeader.nodeid(), e.name());
             var childNodeid = computeNodeId(childPath);
             dirents[i] = new Dirent
-                (childNodeid
-                , i+1
+                ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
+                , e.next_off()
                 , (e.attr().mode() & FileStat.S_IFMT) >> 12
                 , e.name());
         }
@@ -166,14 +177,20 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         String path = getPath(nodeid);
 //        TFileHandle fh = 
         
-        List<DirectoryEntry> entries = readdir(path, request.offset());
+        List<DirectoryEntry> entries = new ArrayList<>();
+        if (request.offset() == 0) {
+            entries.add(new DirectoryEntry (".", 0, Attributes.NULL));
+            entries.add(new DirectoryEntry ("..", 0, Attributes.NULL));
+        }
         
-        var dirents = new ReaddirplusEntry[entries.size()];
+        entries.addAll (readdir(path, request.offset()));
+        
+        var dirents = new DirentPlus[entries.size()];
         for (int i : range(entries.size())) {
             var e = entries.get(i);
             var childPath = getPath(requestHeader.nodeid(), e.name());
             var childNodeid = computeNodeId(childPath);
-            dirents[i] = new ReaddirplusEntry
+            dirents[i] = new DirentPlus
                 (new EntryOut
                     (childNodeid
                     , 1
@@ -182,7 +199,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
                     , (int)(ENTRY_TIMEOUT.toNanos() % 1_000_000_000)
                     , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
                     , new Attr
-                        (childNodeid
+                        ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
                         , e.attr().size()
                         , divideRoundingUp(e.attr().size(), BLOCK_SIZE)
                         , e.attr().atime(), e.attr().mtime(), e.attr().ctime()
@@ -194,8 +211,8 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
                     , BLOCK_SIZE
                     , e.attr().flags()))
                 , new Dirent
-                    (childNodeid
-                    , i+1
+                    ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
+                    , e.next_off()
                     , (e.attr().mode() & FileStat.S_IFMT) >> 12
                     , e.name()));
         }

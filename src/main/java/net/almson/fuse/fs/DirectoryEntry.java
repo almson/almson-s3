@@ -6,6 +6,7 @@ package net.almson.fuse.fs;
  */
 public record DirectoryEntry(
     String      name,
+    long        next_off,
     Attributes  attr
 )
 { }

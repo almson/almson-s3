@@ -11,6 +11,7 @@ import java.nio.channels.ByteChannel;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import jnr.constants.platform.Errno;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FuseProtocol.*;
@@ -42,7 +43,7 @@ public class FuseServer implements AutoCloseable {
         this.mountPath = mountPath;
         
         long fuseFd = openDevFuse();
-        mountNatively (fuseFd, mountPath, "rootmode=40000");
+        mountNatively (fuseFd, mountPath, options +",rootmode=40000");
 
 //        var res = openSocket();
 //        long fuseSocketFd = res.a;
@@ -104,8 +105,9 @@ public class FuseServer implements AutoCloseable {
 //            catch (InaccessibleObjectException | NoSuchFieldException | IllegalAccessException e) {
             catch (IllegalAccessError e) {
                 log.warn("Could not get true file descriptor. "
-                        + "Add `--add-opens=java.base/java.io=ALL-UNNAMED` to jvm options. "
-                        + "Will use guess.", e);
+//                        + "Add `--add-opens=java.base/java.io=ALL-UNNAMED` to jvm options. "
+                        + "Add `--add-exports=java.base/jdk.internal.access=ALL-UNNAMED` to jvm options. "
+                        + "Will use guess.");
                 return guessedFd;
             }
         }
@@ -147,7 +149,7 @@ public class FuseServer implements AutoCloseable {
         if (res != 0) {
             var errno = Errno.valueOf(Native.getLastError());
             if (errno == Errno.EINVAL) {
-                log.debug("Likely unmounted by user, umount returned {}", errno.name());
+                log.debug("umount returned {}, likely unmounted by user", errno.name());
                 return; // Unmounted externally
             }
             throw FuseUnmountException.ofErrno(errno);

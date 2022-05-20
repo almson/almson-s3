@@ -179,7 +179,7 @@ public final class FuseProtocol {
         int     flags
     ) implements Response
     {
-        static final int SIZE = 6*8 + 10*4;
+        static final int SIZE = 6*8 + 10*4; // 88
         public @Override int responseSize() { return SIZE; }
         public @Override void write (ByteBuffer buf) {
             buf.putLong(ino);
@@ -785,7 +785,7 @@ public final class FuseProtocol {
     )
         implements Response
     {
-        final static int SIZE = 4*8 + 2*4 + Attr.SIZE;
+        final static int SIZE = 4*8 + 2*4 + Attr.SIZE; // 40 + 88 = 128
         public @Override int responseSize() { return SIZE; }
         public @Override void write (ByteBuffer buf) {
             buf.putLong(nodeid);
@@ -1596,7 +1596,7 @@ public final class FuseProtocol {
     }
     
     public record ReaddirplusOut(
-        ReaddirplusEntry[] entries
+        DirentPlus[] entries
     )
         implements Response
     {
@@ -1612,7 +1612,7 @@ public final class FuseProtocol {
         }
     }
 
-    public record ReaddirplusEntry (
+    public record DirentPlus (
         EntryOut entry,
         Dirent  dirent
     )
