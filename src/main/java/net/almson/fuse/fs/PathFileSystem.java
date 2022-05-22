@@ -46,7 +46,8 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
             = FlagSet.of
                     (InitFlag.BIG_WRITES
                     , InitFlag.MAX_PAGES
-                    , InitFlag.DO_READDIRPLUS);
+                    , InitFlag.DO_READDIRPLUS
+                    , InitFlag.READDIRPLUS_AUTO);
     
     private final Map<String, Long> pathToNodeId = new ConcurrentHashMap<>();
     private final Map<Long, String> nodeIdToPath = new ConcurrentHashMap<>();
@@ -64,7 +65,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     private final AtomicLong fileHandleIdGenerator = new AtomicLong();
     private final Map<Long, Object> idToFileHandle = new ConcurrentHashMap<>();
     
-    private final Map<Long, List<GenericDirent>> readdirRemainders = new ConcurrentHashMap<>();
+    private final Map<Long, List<DirectoryEntry>> readdirRemainders = new ConcurrentHashMap<>();
     
     
       public @Override InitOut
@@ -168,7 +169,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         TFileHandle handle = getFileHandle(fh);
         
         if (readdirRemainders.containsKey(fh)) {
-            var remainder = readdirFill(out, readdirRemainders.get(fh));
+            var remainder = readdirFill(out, readdirRemainders.get(fh), nodeid, includeAttr);
             if (remainder != null)
                 readdirRemainders.put(fh, remainder);
             else
@@ -182,57 +183,52 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         }
         entries.addAll (readdir(path, request.offset(), includeAttr));
         
-        var listing = toDirents(entries, nodeid, includeAttr);
-        
-        var remainder = readdirFill(out, listing);
+        var remainder = readdirFill(out, entries, nodeid, includeAttr);
         if (remainder != null)
             readdirRemainders.put(fh, remainder);
         
 //        throw new NotImplementedException("Should we adopt libfuse convention of offset=0 signaling complete listing?");
     }
     
-      private List<GenericDirent>
-    toDirents(List<DirectoryEntry> entries, long parentNodeid, boolean includeAttr) {
-        var dirents = new ArrayList<GenericDirent>(entries.size());
-        for (var e : entries) {
-            var childPath = getPath(parentNodeid, e.name());
-            var childNodeid = computeNodeId(childPath);
-            dirents.add
-                (includeAttr
-                ? new DirentPlus
-                    (toEntryOut(childNodeid, e.attr())
-                    , new Dirent
-                        ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
-                        , e.next_off()
-                        , (e.attr().mode() & FileStat.S_IFMT) >> 12
-                        , e.name()))
-                : new Dirent
-                    ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
-                    , e.next_off()
-                    , (e.attr().mode() & FileStat.S_IFMT) >> 12
-                    , e.name()));
-        }
-        return dirents;
-    }
-    
-      private List<GenericDirent>
-    readdirFill(ByteBuffer buf, List<GenericDirent> listing) {
+      private List<DirectoryEntry>
+    readdirFill(ByteBuffer buf, List<DirectoryEntry> listing, long parentNodeid, boolean includeAttr) {
         if (listing.isEmpty())
             return null;
         
         var written = 0;
-        for (var entry : listing)
-            if (entry.responseSize() <= buf.remaining()) {
-                entry.write(buf);
+        for (var entry : listing) {
+            var dirent = toDirent(entry, parentNodeid, includeAttr);
+            if (dirent.responseSize() <= buf.remaining()) {
+                dirent.write(buf);
                 written++;
             }
             else
                 break;
+        }
 
         if (written == listing.size())
             return null;
 
         return listing.subList(written, listing.size());
+    }
+    
+      private GenericDirent
+    toDirent(DirectoryEntry e, long parentNodeid, boolean includeAttr) {
+        var childPath = getPath(parentNodeid, e.name());
+        var childNodeid = computeNodeId(childPath);
+        return includeAttr
+            ? new DirentPlus
+                (toEntryOut(childNodeid, e.attr())
+                , new Dirent
+                        ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
+                        , e.next_off()
+                        , (e.attr().mode() & FileStat.S_IFMT) >> 12
+                        , e.name()))
+                : new Dirent
+                ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
+                , e.next_off()
+                , (e.attr().mode() & FileStat.S_IFMT) >> 12
+                , e.name());
     }
 
       public final @Override CreateOut 

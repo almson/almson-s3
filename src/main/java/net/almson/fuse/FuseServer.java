@@ -252,7 +252,7 @@ public class FuseServer implements AutoCloseable {
                         buffer.clear()
                               .position(OutHeader.SIZE)
                               .limit(OutHeader.SIZE + request.size());
-                        fs.readdirplus(requestHeader, request, buffer);
+                        fs.readdir(requestHeader, request, buffer);
                         var nReadBytes = buffer.position() - OutHeader.SIZE;
                         yield new ReadOut(nReadBytes);
                     }
