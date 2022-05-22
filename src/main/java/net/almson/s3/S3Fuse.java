@@ -1,21 +1,21 @@
 package net.almson.s3;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import jnr.constants.platform.Errno;
 import jnr.ffi.Pointer;
 import jnr.ffi.types.mode_t;
 import jnr.ffi.types.off_t;
 import jnr.ffi.types.size_t;
+import jnr.posix.FileStat;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import static net.almson.util.CollectionUtils.getLast;
 import org.apache.commons.lang3.StringUtils;
-import ru.serce.jnrfuse.ErrorCodes;
-import ru.serce.jnrfuse.FuseFillDir;
-import ru.serce.jnrfuse.FuseStubFS;
-import ru.serce.jnrfuse.struct.FileStat;
-import ru.serce.jnrfuse.struct.FuseFileInfo;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -29,7 +29,20 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class S3Fuse extends FuseStubFS {
+public class S3Fuse {
+    
+    // jnr-fuse stubs
+    record FileAttr(
+        AtomicInteger st_mode,
+        AtomicInteger st_blksize,
+        AtomicInteger st_nlink,
+        AtomicLong st_size,
+        AtomicLong st_blocks
+    ) { }
+    record FuseFileInfo() { }
+    interface FuseFillDir {
+        int apply(ByteBuffer buf, String name, Object attr, int offset);
+    }
     
     static final S3Client CLIENT = S3Client.builder()
                        .httpClientBuilder(ApacheHttpClient.builder())
@@ -46,8 +59,8 @@ public class S3Fuse extends FuseStubFS {
         objects.put("/", new ObjectInfo(true, 0));
     }
 
-    @Override
-    public int getattr(String path, FileStat stat) {
+//    @Override
+    public int getattr(String path, FileAttr stat) {
 //        log.info ("INSIDE GETATTR path: {} stat: {}", path, stat);
         log.info ("INSIDE GETATTR path: {}", path);
 
@@ -96,16 +109,16 @@ public class S3Fuse extends FuseStubFS {
                 if (obj == null) {
                     // check if dir and remove all children
                 }
-                return -ErrorCodes.ENOENT();
+                return -Errno.ENOENT.value();
             }
         }
         catch (S3Exception e) {
             log.error("Error", e);
-            return -ErrorCodes.EAGAIN();
+            return -Errno.EAGAIN.value();
         }
     }
     
-    private void setStat(FileStat stat, ObjectInfo obj) {
+    private void setStat(FileAttr stat, ObjectInfo obj) {
         if (obj.isDirectory) {
             stat.st_mode.set(FileStat.S_IFDIR | 0755);
             stat.st_nlink.set(2);
@@ -119,8 +132,8 @@ public class S3Fuse extends FuseStubFS {
         }
     }
 
-    @Override
-    public int readdir(String path, Pointer buf, FuseFillDir filler, @off_t long offset, FuseFileInfo fi) {
+//    @Override
+    public int readdir(String path, ByteBuffer buf, FuseFillDir filler, @off_t long offset, FuseFileInfo fi) {
         log.info ("INSIDE READDIR path: {} offset: {} fileInfo: {}", path, offset, fi);
 //        log.info ("INSIDE READDIR path: {} offset: {}", path, offset);
         
@@ -183,11 +196,11 @@ public class S3Fuse extends FuseStubFS {
         }
         catch (S3Exception e) {
             log.error("Error", e);
-            return -ErrorCodes.EAGAIN();
+            return -Errno.EAGAIN.value();
         }
     }
 
-    @Override
+//    @Override
     public int create(String path, @mode_t long mode, FuseFileInfo fi) {
         log.info ("INSIDE CREATE path: {} mode: {} fi: {}", path, mode, fi);
         try {
@@ -198,29 +211,29 @@ public class S3Fuse extends FuseStubFS {
             return 0;
         }
         catch (S3Exception e) {
-            return -ErrorCodes.EAGAIN();
+            return -Errno.EAGAIN.value();
         }
     }
 
-    @Override
+//    @Override
     public int open(String path, FuseFileInfo fi) {
         log.info ("INSIDE OPEN path: {} fileInfo: {}", path, fi);
         return 0;
 //        return super.open(path, fi);
-//        return -ErrorCodes.ENOSYS(); // If this request is answered with an error code of ENOSYS 
+//        return -Errno.ENOSYS.value(); // If this request is answered with an error code of ENOSYS 
         // and FUSE_CAP_NO_OPEN_SUPPORT is set in fuse_conn_info.capable, 
         // this is treated as success and future calls to open will also succeed 
         // without being send to the filesystem process.
     }
 
-    @Override
+//    @Override
     public int read(String path, Pointer buf, @size_t long size, @off_t long offset, FuseFileInfo fi) {
         log.info ("INSIDE READ path: {} size: {} offset: {} fileInfo: {}", path, size, offset, fi);
 //        return (int) size;
 
         if (size > Integer.MAX_VALUE) {
             log.error("Asked to read more than MAX_INT: {}", size);
-            return -ErrorCodes.EFBIG();
+            return -Errno.EFBIG.value();
         }
             
         try {
@@ -235,17 +248,17 @@ public class S3Fuse extends FuseStubFS {
         }
         catch (S3Exception e) {
             log.error("Error", e);
-            return -ErrorCodes.EAGAIN();
+            return -Errno.EAGAIN.value();
         }
     }
     
-    @Override
+//    @Override
     public int write(String path, Pointer buf, @size_t long size, @off_t long offset, FuseFileInfo fi) {
         log.info ("INSIDE WRITE path: {} size: {} offset: {} fileInfo: {}", path, size, offset, fi);
         
         if (size > Integer.MAX_VALUE) {
             log.error("Asked to write more than MAX_INT: {}", size);
-            return -ErrorCodes.EFBIG();
+            return -Errno.EFBIG.value();
         }
         
         try {
@@ -261,20 +274,20 @@ public class S3Fuse extends FuseStubFS {
             return (int) size;
         }
         catch (S3Exception e) {
-            return -ErrorCodes.EAGAIN();
+            return -Errno.EAGAIN.value();
         }
     }
 
-    @Override
+//    @Override
     public int flush(String path, FuseFileInfo fi) {
         log.info ("INSIDE FLUSH path: {} fileInfo: {}", path, fi);
         return 0;
     }
 
-    @Override
+//    @Override
     public int release(String path, FuseFileInfo fi) {
         log.info ("INSIDE RELEASE path: {} fileInfo: {}", path, fi);
-        return super.release(path, fi);
+        return 0;
     }
     
     

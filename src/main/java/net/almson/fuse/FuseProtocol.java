@@ -1005,7 +1005,7 @@ public final class FuseProtocol {
     public record CreateIn (
         FlagSet<LinuxOpenFlags> flags,
         FlagSet<PosixModeBits> mode,
-        int     umask,
+        FlagSet<PosixModeBits> umask,
         int     padding,
         String  filename
     )
@@ -1013,14 +1013,10 @@ public final class FuseProtocol {
         CreateIn(ByteBuffer buf) {
             this(FlagSet.of(buf.getInt(), LinuxOpenFlags.class)
                 , FlagSet.of(buf.getInt(), PosixModeBits.class)
-                , buf.getInt(), buf.getInt()
-                , readPayload(buf));
+                , FlagSet.of(buf.getInt(), PosixModeBits.class)
+                , buf.getInt()
+                , readString(buf));
             assert buf.remaining() == 0;
-        }
-        private static String readPayload(ByteBuffer buf) {
-            var requestPayload = new byte[buf.remaining()];
-            buf.get(requestPayload);
-            return new String(requestPayload, FILENAME_CHARSET);
         }
     }
 

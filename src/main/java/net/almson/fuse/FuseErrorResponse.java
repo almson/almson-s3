@@ -27,25 +27,45 @@ public class FuseErrorResponse extends Throwable {
 
     public @Override Throwable fillInStackTrace() { return this; }
 
-    /**
-     *
-     * @author alex
-     */
     public static class DoesntExist extends FuseErrorResponse {
-
         public DoesntExist() {
             super(-Errno.ENOENT.value());
         }
     }
 
-    /**
-     *
-     * @author alex
-     */
-    public static class NotImplemented extends FuseErrorResponse {
+    public static class Exists extends FuseErrorResponse {
+        public Exists() {
+            super(-Errno.EEXIST.value());
+        }
+    }
 
+    public static class NotImplemented extends FuseErrorResponse {
         public NotImplemented() {
             super(-Errno.ENOSYS.value());
+        }
+    }
+
+    public static class IO extends FuseErrorResponse {
+        public IO() {
+            super(-Errno.EIO.value());
+        }
+    }
+    
+    public static class IsDirectory extends FuseErrorResponse {
+        public IsDirectory() {
+            super(-Errno.EISDIR.value());
+        }
+    }
+    
+    public static class IsNotDirectory extends FuseErrorResponse {
+        public IsNotDirectory() {
+            super(-Errno.ENOTDIR.value());
+        }
+    }
+    
+    public static class OutOfRange extends FuseErrorResponse {
+        public OutOfRange() { 
+            super(-Errno.E2BIG.value());
         }
     }
 }

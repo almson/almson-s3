@@ -230,6 +230,11 @@ public class FuseServer implements AutoCloseable {
                         log.debug("{}", request);
                         yield fs.getattr(requestHeader, request);
                     }
+                    case MKDIR -> {
+                        var request = new MkdirIn(buffer);
+                        log.debug("{}", request);
+                        yield fs.mkdir(requestHeader, request);
+                    }
                     case OPENDIR -> {
                         var request = new OpenIn(buffer);
                         log.debug("{}", request);
@@ -266,7 +271,12 @@ public class FuseServer implements AutoCloseable {
                     case FORGET -> {
                         var request = new ForgetIn(buffer);
                         log.debug("{}", request);
-                        fs.forget(requestHeader, request);
+                        try {
+                            fs.forget(requestHeader, request);
+                        }
+                        catch (FuseErrorResponse e) {
+                            log.error("FORGET should not return a response or throw FuseErrorResponse");
+                        }
                         yield null; // no response
                     }
                     case OPEN -> {
@@ -366,7 +376,8 @@ public class FuseServer implements AutoCloseable {
                 throw new AssertionError("Didn't write full message. Wrote " + wrote + " of " + toWrite);
         } 
         catch (IOException e) { 
-            throw FuseException.of(e);
+//            throw FuseException.of(e);
+            log.error("Error writing to /dev/fuse", e);
         }
     }
 }

@@ -1,6 +1,11 @@
 package net.almson.fuse.fs;
 
+import jnr.posix.FileStat;
 import lombok.experimental.PackagePrivate;
+import net.almson.fuse.FuseProtocol.Attr;
+import net.almson.fuse.FuseProtocol.SetattrIn;
+import static net.almson.fuse.fs.PathFileSystem.BLOCK_SIZE;
+import static net.almson.util.MathUtils.divideRoundingUp;
 import net.almson.util.Time;
 
 /**
@@ -33,7 +38,7 @@ public record Attributes (
      * updated if a file is opened with the O_NOATIME flag; see
      * open(2).
      */
-    long    atime,
+    Time    atime,
     /**
      * Last modification timestamp (mtime).
      * 
@@ -45,7 +50,7 @@ public record Attributes (
      * directory.  The mtime timestamp is not changed for changes
      * in owner, group, hard link count, or mode.
      */
-    long    mtime,
+    Time    mtime,
     /**
      * Last status change timestamp (ctime).
      * 
@@ -53,10 +58,7 @@ public record Attributes (
      * changed by writing or by setting inode information (i.e.,
      * owner, group, link count, mode, etc.).
      */
-    long    ctime,
-    int     atimensec,
-    int     mtimensec,
-    int     ctimensec,
+    Time    ctime,
     /** File type and mode. */
     int     mode,
     /**
@@ -83,21 +85,35 @@ public record Attributes (
 {
     @PackagePrivate static Attributes NULL 
         = new Attributes 
-            (0, 0, 0, 0, 0
-            , 0, 0, 0, 0, 0, 0);
+            (0, Time.ZERO, Time.ZERO, Time.ZERO
+            , 0, 0, 0, 0);
     
     public Attributes(
-            long    size,
-            Time    atime,
-            Time    mtime,
-            Time    ctime,
             /** File type and mode. */
-            int     mode,
-            int     uid,
-            int     gid,
-            int     flags) {
+            int     mode) {
         
-        this (size
+        this (0
+            , Time.ZERO, Time.ZERO, Time.ZERO
+            , mode
+            , 0, 0, 0);
+    }
+    
+    public Attributes(Attr attr) {
+        this(attr.size()
+            , Time.ofNanos(attr.atime() * 1_000_000_000d + attr.atimensec())
+            , Time.ofNanos(attr.mtime() * 1_000_000_000d + attr.mtimensec())
+            , Time.ofNanos(attr.ctime() * 1_000_000_000d + attr.ctimensec())
+            , attr.mode()
+            , attr.uid()
+            , attr.gid()
+            , attr.flags());
+    }
+    
+    Attr toAttr(long nodeid) {
+        return new Attr
+            (nodeid
+            , size
+            , divideRoundingUp(size, BLOCK_SIZE)
             , atime.toSecondsInt()
             , mtime.toSecondsInt()
             , ctime.toSecondsInt()
@@ -105,17 +121,10 @@ public record Attributes (
             , (int)(mtime.toNanos() % 1_000_000_000)
             , (int)(ctime.toNanos() % 1_000_000_000)
             , mode
-            , uid, gid
+            , (((mode & FileStat.S_IFDIR) != 0) ? 2 : 1)
+            , 0, 0
+            , 0
+            , BLOCK_SIZE
             , flags);
-    }
-    public Attributes(
-            /** File type and mode. */
-            int     mode) {
-        
-        this (0
-            , 0, 0, 0
-            , 0, 0, 0
-            , mode
-            , 0, 0, 0);
     }
 };

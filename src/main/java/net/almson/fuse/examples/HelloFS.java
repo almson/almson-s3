@@ -2,10 +2,9 @@ package net.almson.fuse.examples;
 
 import java.nio.ByteBuffer;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
+import jnr.posix.FileStat;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FlagSet;
-import ru.serce.jnrfuse.struct.FileStat;
 import net.almson.fuse.FuseErrorResponse;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.fs.Attributes;

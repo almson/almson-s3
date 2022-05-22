@@ -6,16 +6,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import jnr.posix.FileStat;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseErrorResponse;
 import net.almson.fuse.FuseProtocol;
 import net.almson.fuse.FuseProtocol.*;
 import net.almson.fuse.LinuxOpenFlags;
+import net.almson.fuse.PosixModeBits;
 import net.almson.fuse.RawFileSystem;
 import static net.almson.util.LoopUtils.range;
 import static net.almson.util.MathUtils.divideRoundingUp;
 import net.almson.util.Time;
-import ru.serce.jnrfuse.struct.FileStat;
 
 /**
  *
@@ -27,11 +28,12 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     // final lookup()
     // final forget()
     protected abstract Attributes getattr(String path) throws FuseErrorResponse.DoesntExist, FuseErrorResponse;
+    protected Attributes mkdir(String path, FlagSet<PosixModeBits> mode) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
-    protected void write(TFileHandle handle, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    protected void write(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected List<DirectoryEntry> readdir(String path, long offset) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
-    protected CreateResponse create(String path) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    protected CreateResponse create(String path, FlagSet<LinuxOpenFlags> flags, FlagSet<PosixModeBits> mode) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     
 //    protected final Time ENTRY_TIMEOUT = Time.ZERO;
 //    protected final Time ATTR_TIMEOUT = Time.ZERO;
@@ -40,12 +42,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     protected final Time ENTRY_TIMEOUT = Time.ofHours(1);
     protected final Time ATTR_TIMEOUT = Time.ofHours(1);
     
-    
-//    protected PathFileSystem (String fsName, String fsSubtype) {
-//        super(fsName, fsSubtype);
-//    }
-    
-    private static final int BLOCK_SIZE = 4096;
+    static final int BLOCK_SIZE = 4096;
     private static final FlagSet<InitFlag> SUPPORTED_FLAGS
             = FlagSet.of
                     (InitFlag.BIG_WRITES
@@ -98,25 +95,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
             nodeid = FuseProtocol.UNKNOWN_NODEID;
         }
         
-        return new EntryOut
-            (nodeid
-            , 1
-            , ENTRY_TIMEOUT.toSecondsInt()
-            , ATTR_TIMEOUT.toSecondsInt()
-            , (int)(ENTRY_TIMEOUT.toNanos() % 1_000_000_000)
-            , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
-            , new Attr
-                (nodeid
-                , attr.size()
-                , divideRoundingUp(attr.size(), BLOCK_SIZE)
-                , attr.atime(), attr.mtime(), attr.ctime()
-                , attr.atimensec(), attr.mtimensec(), attr.ctimensec()
-                , attr.mode()
-                , (((attr.mode() & FileStat.S_IFDIR) != 0) ? 2 : 1)
-                , attr.uid(), attr.gid()
-                , 0
-                , BLOCK_SIZE
-                , attr.flags()));
+        return toEntryOut(nodeid, attr);
     }
     
       public final @Override AttrOut
@@ -124,22 +103,17 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         long nodeid = requestHeader.nodeid();
         String path = getPath(nodeid);
         Attributes attr = getattr(path);
-        return new AttrOut
-            (ATTR_TIMEOUT.toSecondsInt()
-            , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
-            , 0
-            , new Attr
-                (nodeid
-                , attr.size()
-                , divideRoundingUp(attr.size(), BLOCK_SIZE)
-                , attr.atime(), attr.mtime(), attr.ctime()
-                , attr.atimensec(), attr.mtimensec(), attr.ctimensec()
-                , attr.mode()
-                , (((attr.mode() & FileStat.S_IFDIR) != 0) ? 2 : 1)
-                , attr.uid(), attr.gid()
-                , 0
-                , BLOCK_SIZE
-                , attr.flags()));
+        return toAttrOut(nodeid, attr);
+    }
+    
+      public final @Override EntryOut
+    mkdir(InHeader requestHeader, MkdirIn request) throws FuseErrorResponse {
+        String path = getPath(requestHeader.nodeid(), request.dirname());
+        
+        Attributes attr = mkdir(path, FlagSet.of(request.mode(), PosixModeBits.class));
+        long nodeid = computeNodeId(path);
+        
+        return toEntryOut(nodeid, attr);
     }
     
       public final @Override ReaddirOut
@@ -150,8 +124,8 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         
         List<DirectoryEntry> entries = new ArrayList<>();
         if (request.offset() == 0) {
-            entries.add(new DirectoryEntry (".", 0, Attributes.NULL));
-            entries.add(new DirectoryEntry ("..", 0, Attributes.NULL));
+            entries.add(new DirectoryEntry (".", Long.MAX_VALUE, Attributes.NULL));
+            entries.add(new DirectoryEntry ("..", Long.MAX_VALUE, Attributes.NULL));
         }
         
         entries.addAll (readdir(path, request.offset()));
@@ -179,8 +153,8 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         
         List<DirectoryEntry> entries = new ArrayList<>();
         if (request.offset() == 0) {
-            entries.add(new DirectoryEntry (".", 0, Attributes.NULL));
-            entries.add(new DirectoryEntry ("..", 0, Attributes.NULL));
+            entries.add(new DirectoryEntry (".", Long.MAX_VALUE, Attributes.NULL));
+            entries.add(new DirectoryEntry ("..", Long.MAX_VALUE, Attributes.NULL));
         }
         
         entries.addAll (readdir(path, request.offset()));
@@ -191,25 +165,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
             var childPath = getPath(requestHeader.nodeid(), e.name());
             var childNodeid = computeNodeId(childPath);
             dirents[i] = new DirentPlus
-                (new EntryOut
-                    (childNodeid
-                    , 1
-                    , ENTRY_TIMEOUT.toSecondsInt()
-                    , ATTR_TIMEOUT.toSecondsInt()
-                    , (int)(ENTRY_TIMEOUT.toNanos() % 1_000_000_000)
-                    , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
-                    , new Attr
-                        ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
-                        , e.attr().size()
-                        , divideRoundingUp(e.attr().size(), BLOCK_SIZE)
-                        , e.attr().atime(), e.attr().mtime(), e.attr().ctime()
-                        , e.attr().atimensec(), e.attr().mtimensec(), e.attr().ctimensec()
-                        , e.attr().mode()
-                        , (((e.attr().mode() & FileStat.S_IFDIR) != 0) ? 2 : 1)
-                    , e.attr().uid(), e.attr().gid()
-                    , 0
-                    , BLOCK_SIZE
-                    , e.attr().flags()))
+                (toEntryOut(childNodeid, e.attr())
                 , new Dirent
                     ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
                     , e.next_off()
@@ -222,33 +178,16 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
 
       public final @Override CreateOut 
     create(InHeader requestHeader, CreateIn request) throws FuseErrorResponse {
-        long nodeid = requestHeader.nodeid();
-        String path = getPath(nodeid);
+        String path = getPath(requestHeader.nodeid(), request.filename());
         
-        CreateResponse r = create(path);
+        CreateResponse<TFileHandle> r = create(path, request.flags(), request.mode());
+        long nodeid = computeNodeId(path);
+        long fh = createFileHandleId(r.fileHandle());
         
         return new CreateOut
-            (new EntryOut
-                (nodeid
-                , 0
-                , ENTRY_TIMEOUT.toSecondsInt()
-                , ATTR_TIMEOUT.toSecondsInt()
-                , (int)(ENTRY_TIMEOUT.toNanos() % 1_000_000_000)
-                , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
-                , new Attr
-                    (nodeid
-                    , r.attr().size()
-                    , divideRoundingUp(r.attr().size(), BLOCK_SIZE)
-                    , r.attr().atime(), r.attr().mtime(), r.attr().ctime()
-                    , r.attr().atimensec(), r.attr().mtimensec(), r.attr().ctimensec()
-                    , r.attr().mode()
-                    , (((r.attr().mode() & FileStat.S_IFDIR) != 0) ? 2 : 1)
-                    , 0, 0
-                    , 0
-                    , BLOCK_SIZE
-                    , r.attr().flags()))
+            (toEntryOut(nodeid, r.attr())
             , new OpenOut
-                (r.fh()
+                (fh
                 , r.fileHandleFlags()
                 , 0));
     }
@@ -280,12 +219,33 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         var handle = idToFileHandle.get(request.fh());
         
         var pos = buf.position();
-        write (handle, buf);
+        write (handle, request.offset(), request.size(), buf);
         var written = buf.position() - pos;
         
         return new WriteOut
             (written
             , 0);
+    }
+    
+      private EntryOut 
+    toEntryOut(long nodeid, Attributes attr) {
+        return new EntryOut
+            (nodeid
+            , 0
+            , ENTRY_TIMEOUT.toSecondsInt()
+            , ATTR_TIMEOUT.toSecondsInt()
+            , (int)(ENTRY_TIMEOUT.toNanos() % 1_000_000_000)
+            , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
+            , attr.toAttr(nodeid));
+    }
+    
+      private AttrOut
+    toAttrOut(long nodeid, Attributes attr) {
+        return new AttrOut
+            (ATTR_TIMEOUT.toSecondsInt()
+            , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
+            , 0
+            , attr.toAttr(nodeid));
     }
     
       private String
