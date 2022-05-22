@@ -16,7 +16,7 @@ import net.almson.util.Time;
 /**
  */
 @Slf4j
-public class HelloFS extends PathFileSystem<String> {
+public class HelloFS extends PathFileSystem<String, String> {
     
     public static final String HELLO_PATH = "hello";
     public static final String HELLO_STR = "Hello World!";
@@ -49,6 +49,11 @@ public class HelloFS extends PathFileSystem<String> {
             default -> 
                 throw new FuseErrorResponse.DoesntExist();
         };
+    }
+    
+      protected @Override OpenResponse<String> 
+    opendir(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { 
+        return new OpenResponse<>(path, FlagSet.none());
     }
 
       public @Override List<DirectoryEntry>

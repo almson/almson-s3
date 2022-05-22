@@ -20,7 +20,7 @@ import net.almson.util.Time;
  *
  * @author alex
  */
-public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
+public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFileSystem {
     
     // final init()
     // final lookup()
@@ -28,10 +28,15 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     protected abstract Attributes getattr(String path) throws FuseErrorResponse.DoesntExist, FuseErrorResponse;
     protected Attributes setattr(String path, Attributes attr, FlagSet<SetattrValidFlag> valid) throws FuseErrorResponse.DoesntExist, FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected Attributes mkdir(String path, FlagSet<PosixModeBits> mode) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
-    protected OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    /** The default implementation should return {@code path}, but that would require TFileHandle to be String. */
+    protected abstract OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse;
+    protected void release(TDirHandle handle) throws FuseErrorResponse { }
     protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected void write(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
-    protected List<DirectoryEntry> readdir(String path, long offset, boolean includeAttr) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    /** The default implementation should return {@code path}, but that would require TDirHandle to be String. */
+    protected abstract OpenResponse<TDirHandle> opendir(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse;
+    protected void releasedir(TDirHandle handle) throws FuseErrorResponse { }
+    protected List<DirectoryEntry> readdir(TDirHandle handle, long offset, boolean includeAttr) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected CreateResponse create(String path, FlagSet<LinuxOpenFlags> flags, FlagSet<PosixModeBits> mode) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     
 //    protected final Time ENTRY_TIMEOUT = Time.ZERO;
@@ -61,7 +66,6 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         nodeIdToPath.put(FuseProtocol.UNKNOWN_NODEID, "..");
     }
     
-    private static final Object NULL_HANDLE = new Object();
     private final AtomicLong fileHandleIdGenerator = new AtomicLong();
     private final Map<Long, Object> idToFileHandle = new ConcurrentHashMap<>();
     
@@ -131,24 +135,26 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     opendir(InHeader requestHeader, OpenIn request) throws FuseErrorResponse {
         String path = getPath(requestHeader.nodeid());
         
-        OpenResponse<TFileHandle> r = new OpenResponse<>(null, FlagSet.none());// opendir(path)
+        OpenResponse<TDirHandle> r = opendir(path, request.flags());
         long fh = createFileHandleId(r.fileHandle());
         
         return new OpenOut(fh, r.flags(), 0);
     }
     
       public final @Override void 
-    releasedir(InHeader requestHeader, ReleaseIn request) {
+    releasedir(InHeader requestHeader, ReleaseIn request) throws FuseErrorResponse {
         long fh = request.fh();
-        TFileHandle handle = getFileHandle(fh);
+        var handle = (TDirHandle) getFileHandle(fh);
         
-//        if (handle != null)
-//            releasedir(handle);
-        
-        if (readdirRemainders.containsKey(fh))
-            readdirRemainders.remove(fh);
-        
-        releaseFileHandle(fh);
+        try {
+            releasedir(handle);
+        }
+        finally {
+            releaseFileHandle(fh);
+
+            if (readdirRemainders.containsKey(fh))
+                readdirRemainders.remove(fh);
+        }
     }
     
       public final @Override void
@@ -164,9 +170,8 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
       private void
     readdirImpl(InHeader requestHeader, ReadIn request, ByteBuffer out, boolean includeAttr) throws FuseErrorResponse {
         long nodeid = requestHeader.nodeid();
-        String path = getPath(requestHeader.nodeid());
         long fh = request.fh();
-        TFileHandle handle = getFileHandle(fh);
+        var handle = (TDirHandle) getFileHandle(fh);
         
         if (readdirRemainders.containsKey(fh)) {
             var remainder = readdirFill(out, readdirRemainders.get(fh), nodeid, includeAttr);
@@ -181,7 +186,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
             entries.add(new DirectoryEntry (".", Long.MAX_VALUE, Attributes.NULL));
             entries.add(new DirectoryEntry ("..", Long.MAX_VALUE, Attributes.NULL));
         }
-        entries.addAll (readdir(path, request.offset(), includeAttr));
+        entries.addAll (readdir(handle, request.offset(), includeAttr));
         
         var remainder = readdirFill(out, entries, nodeid, includeAttr);
         if (remainder != null)
@@ -220,11 +225,11 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
             ? new DirentPlus
                 (toEntryOut(childNodeid, e.attr())
                 , new Dirent
-                        ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
-                        , e.next_off()
-                        , (e.attr().mode() & FileStat.S_IFMT) >> 12
-                        , e.name()))
-                : new Dirent
+                    ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
+                    , e.next_off()
+                    , (e.attr().mode() & FileStat.S_IFMT) >> 12
+                    , e.name()))
+            : new Dirent
                 ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
                 , e.next_off()
                 , (e.attr().mode() & FileStat.S_IFMT) >> 12
@@ -262,14 +267,14 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     
       public final @Override void 
     read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseErrorResponse {
-        var handle = getFileHandle(request.fh());
+        var handle = (TFileHandle) getFileHandle(request.fh());
 
         read(handle, request.offset(), request.size(), buffer); 
     }
     
       public final @Override WriteOut
     write(InHeader requestHeader, WriteIn request, ByteBuffer buf) throws FuseErrorResponse {
-        var handle = getFileHandle(request.fh());
+        var handle = (TFileHandle) getFileHandle(request.fh());
         
         var pos = buf.position();
         write (handle, request.offset(), request.size(), buf);
@@ -334,20 +339,18 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     }
     
       private long
-    createFileHandleId(TFileHandle fileHandle) {
+    createFileHandleId(Object fileHandle) {
         var id = fileHandleIdGenerator.incrementAndGet();
-        var oldFh = idToFileHandle.put(id, fileHandle != null ? fileHandle : NULL_HANDLE);
-        assert oldFh == null;
+        if (fileHandle != null) {
+            var oldFh = idToFileHandle.put(id, fileHandle);
+            assert oldFh == null;
+        }
         return id;
     }
     
-      private TFileHandle
+      private Object
     getFileHandle(long id) {
-        var fh = idToFileHandle.get(id);
-        if (fh != NULL_HANDLE)
-            return (TFileHandle)fh;
-        else
-            return null;
+        return idToFileHandle.get(id);
     }
     
       private void

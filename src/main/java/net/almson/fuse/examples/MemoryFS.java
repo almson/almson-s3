@@ -13,6 +13,7 @@ import jnr.posix.FileStat;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseErrorResponse;
 import net.almson.fuse.FuseProtocol;
+import net.almson.fuse.FuseProtocol.FileHandleFlag;
 import net.almson.fuse.FuseProtocol.SetattrValidFlag;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.PosixModeBits;
@@ -24,7 +25,7 @@ import net.almson.fuse.fs.PathFileSystem;
 import static net.almson.util.LoopUtils.range;
 import net.almson.util.Time;
 
-public class MemoryFS extends PathFileSystem<String> {
+public class MemoryFS extends PathFileSystem<String, String> {
     private class MemoryDirectory extends MemoryNode {
 //        private ConcurrentMap<String, MemoryNode> listing = new ConcurrentHashMap<>();
         private ConcurrentNavigableMap<String, MemoryNode> listing = new ConcurrentSkipListMap<>();
@@ -254,6 +255,13 @@ public class MemoryFS extends PathFileSystem<String> {
         if (offset + length >= Integer.MAX_VALUE)
             throw new FuseErrorResponse.OutOfRange();
         file.write(buf, (int)offset, length);
+    }
+    
+    @Override
+    protected OpenResponse<String> opendir(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { 
+        return new OpenResponse<>
+                (path
+                , FlagSet.of(FileHandleFlag.KEEP_CACHE, FileHandleFlag.CACHE_DIR));
     }
 
     @Override

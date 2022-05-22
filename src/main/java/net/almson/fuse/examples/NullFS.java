@@ -19,7 +19,7 @@ import net.almson.util.Time;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class NullFS extends PathFileSystem<String> {
+public class NullFS extends PathFileSystem<String, String> {
     
     static final Attributes ROOT_ATTR 
         = new Attributes
@@ -72,4 +72,8 @@ public class NullFS extends PathFileSystem<String> {
         buf.position(buf.limit());
     }
     
+      protected @Override OpenResponse<String> 
+    opendir(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { 
+        throw new FuseErrorResponse.NotImplemented(); // ok to throw since readdir throws too
+    }
 }
