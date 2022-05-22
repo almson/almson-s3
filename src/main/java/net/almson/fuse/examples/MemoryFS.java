@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import jnr.posix.FileStat;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseErrorResponse;
+import net.almson.fuse.FuseProtocol;
+import net.almson.fuse.FuseProtocol.SetattrValidFlag;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.PosixModeBits;
 import net.almson.fuse.fs.Attributes;
@@ -73,6 +75,11 @@ public class MemoryFS extends PathFileSystem<String> {
 //                    , getContext().gid.get()
                     , 0);
         }
+        
+        @Override
+        protected Attributes setattr(Attributes attr, FlagSet<SetattrValidFlag> valid) {
+            return getattr();
+        }
     }
 
     private class MemoryFile extends MemoryNode {
@@ -121,12 +128,18 @@ public class MemoryFS extends PathFileSystem<String> {
 //                    , getContext().gid.get()
                     , 0);
         }
+        
+        @Override
+        protected Attributes setattr(Attributes attr, FlagSet<SetattrValidFlag> valid) {
+            return getattr();
+        }
     }
 
     private abstract class MemoryNode {
         AtomicInteger nLinks = new AtomicInteger();
 
         protected abstract Attributes getattr();
+        protected abstract Attributes setattr(Attributes attr, FlagSet<SetattrValidFlag> valid);
     }
 
     private MemoryDirectory rootDirectory = new MemoryDirectory();
@@ -181,6 +194,14 @@ public class MemoryFS extends PathFileSystem<String> {
         if (node == null)
             throw new FuseErrorResponse.DoesntExist();
         return node.getattr();
+    }
+    
+    @Override
+    public Attributes setattr(String path, Attributes attr, FlagSet<SetattrValidFlag> valid) throws FuseErrorResponse {
+        MemoryNode node = rootDirectory.lookup(path);
+        if (node == null)
+            throw new FuseErrorResponse.DoesntExist();
+        return node.setattr(attr, valid);
     }
 
     @Override

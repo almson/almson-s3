@@ -230,6 +230,11 @@ public class FuseServer implements AutoCloseable {
                         log.debug("{}", request);
                         yield fs.getattr(requestHeader, request);
                     }
+                    case SETATTR -> {
+                        var request = new SetattrIn(buffer);
+                        log.debug("{}", request);
+                        yield fs.setattr(requestHeader, request);
+                    }
                     case MKDIR -> {
                         var request = new MkdirIn(buffer);
                         log.debug("{}", request);

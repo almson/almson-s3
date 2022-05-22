@@ -16,6 +16,7 @@ public interface RawFileSystem {
     default EntryOut lookup(InHeader requestHeader, LookupIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default void forget(InHeader requestHeader, ForgetIn request) throws FuseErrorResponse { }
     default AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    default AttrOut setattr(InHeader requestHeader, SetattrIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut mkdir(InHeader requestHeader, MkdirIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut mknod(InHeader requestHeader, MknodIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default OpenOut open(InHeader requestHeader, OpenIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }

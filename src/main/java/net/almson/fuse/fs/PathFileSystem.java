@@ -28,6 +28,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     // final lookup()
     // final forget()
     protected abstract Attributes getattr(String path) throws FuseErrorResponse.DoesntExist, FuseErrorResponse;
+    protected Attributes setattr(String path, Attributes attr, FlagSet<SetattrValidFlag> valid) throws FuseErrorResponse.DoesntExist, FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected Attributes mkdir(String path, FlagSet<PosixModeBits> mode) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
@@ -103,6 +104,14 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         long nodeid = requestHeader.nodeid();
         String path = getPath(nodeid);
         Attributes attr = getattr(path);
+        return toAttrOut(nodeid, attr);
+    }
+    
+      public final @Override AttrOut
+    setattr(InHeader requestHeader, SetattrIn request) throws FuseErrorResponse {
+        long nodeid = requestHeader.nodeid();
+        String path = getPath(nodeid);
+        Attributes attr = setattr(path, new Attributes(request), request.valid());
         return toAttrOut(nodeid, attr);
     }
     

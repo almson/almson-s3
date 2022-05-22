@@ -109,6 +109,17 @@ public record Attributes (
             , attr.flags());
     }
     
+    public Attributes(SetattrIn attr) {
+        this(attr.size()
+            , Time.ofNanos(attr.atime() * 1_000_000_000d + attr.atimensec())
+            , Time.ofNanos(attr.mtime() * 1_000_000_000d + attr.mtimensec())
+            , Time.ofNanos(attr.ctime() * 1_000_000_000d + attr.ctimensec())
+            , attr.mode()
+            , attr.uid()
+            , attr.gid()
+            , 0);
+    }
+    
     Attr toAttr(long nodeid) {
         return new Attr
             (nodeid
