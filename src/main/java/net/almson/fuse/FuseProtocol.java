@@ -823,11 +823,12 @@ public final class FuseProtocol {
 
     public record BatchForgetIn (
         int     count,
-        int     dummy
+        int     dummy,
+        long[]   data
     )
     {
         BatchForgetIn(ByteBuffer buf) {
-            this (buf.getInt(), buf.getInt());
+            this (buf.getInt(), buf.getInt(), readLongs(buf));
             assert buf.remaining() == 0;
         }
     }
@@ -1748,5 +1749,12 @@ public final class FuseProtocol {
             else
                 len++;
         return FILENAME_CHARSET.decode(slice.limit(len)).toString();
+    }
+    
+    private static long[] readLongs(ByteBuffer buf) {
+        var array = new long[buf.remaining() / 8];
+        buf.asLongBuffer().get(array);
+        buf.position(buf.position() + array.length*8);
+        return array;
     }
 }

@@ -15,6 +15,7 @@ public interface RawFileSystem {
     default InitOut init(InHeader requestHeader, InitIn request, int pageSize, short maxPages) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut lookup(InHeader requestHeader, LookupIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default void forget(InHeader requestHeader, ForgetIn request) throws FuseErrorResponse { }
+    default void batchforget(InHeader requestHeader, BatchForgetIn request) throws FuseErrorResponse { }
     default AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default AttrOut setattr(InHeader requestHeader, SetattrIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut mkdir(InHeader requestHeader, MkdirIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }

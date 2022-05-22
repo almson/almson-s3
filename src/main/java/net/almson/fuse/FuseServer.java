@@ -301,6 +301,17 @@ public class FuseServer implements AutoCloseable {
                         }
                         yield null; // no response
                     }
+                    case BATCH_FORGET -> {
+                        var request = new BatchForgetIn(buffer);
+                        log.debug("{}", request);
+                        try {
+                            fs.batchforget(requestHeader, request);
+                        }
+                        catch (FuseErrorResponse e) {
+                            log.error("BATCH_FORGET should not return a response or throw FuseErrorResponse");
+                        }
+                        yield null; // no response
+                    }
                     case OPEN -> {
                         var request = new OpenIn(buffer);
                         log.debug("{}", request);
