@@ -52,7 +52,7 @@ public class HelloFS extends PathFileSystem<String> {
     }
 
       public @Override List<DirectoryEntry>
-    readdir(String path, long offset) throws FuseErrorResponse {
+    readdir(String path, long offset, boolean includeAttr) throws FuseErrorResponse {
         if (offset == 1)
             return List.of();
         

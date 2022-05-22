@@ -21,6 +21,7 @@ import net.almson.fuse.fs.CreateResponse;
 import net.almson.fuse.fs.DirectoryEntry;
 import net.almson.fuse.fs.OpenResponse;
 import net.almson.fuse.fs.PathFileSystem;
+import static net.almson.util.LoopUtils.range;
 import net.almson.util.Time;
 
 public class MemoryFS extends PathFileSystem<String> {
@@ -155,6 +156,10 @@ public class MemoryFS extends PathFileSystem<String> {
         nestedDirectory.link("So deep.txt", new MemoryFile("Man, I'm like, so deep in this here file structure.\n"));
         dirWithFiles.link("Sample nested directory", nestedDirectory);
         rootDirectory.link("Directory with files", dirWithFiles);
+        MemoryDirectory manyFilesDirectory = new MemoryDirectory();
+        for (int i : range(1_000_000))
+            manyFilesDirectory.link(i+".txt", new MemoryFile("File "+i+"\n"));
+        rootDirectory.link("many-files", manyFilesDirectory);
     }
 
     @Override
@@ -252,7 +257,7 @@ public class MemoryFS extends PathFileSystem<String> {
     }
 
     @Override
-    public List<DirectoryEntry> readdir(String path, long offset) throws FuseErrorResponse {
+    public List<DirectoryEntry> readdir(String path, long offset, boolean includeAttr) throws FuseErrorResponse {
         if (offset >= 1) // TODO support listing continuation
             return List.of();
         
@@ -264,7 +269,7 @@ public class MemoryFS extends PathFileSystem<String> {
         
         List<DirectoryEntry> listing = new ArrayList<>();
         for (var e : dir.readdir("").entrySet()) // TODO support listing continuation
-            listing.add (new DirectoryEntry(e.getKey(), 1, e.getValue().getattr()));
+            listing.add (new DirectoryEntry(e.getKey(), 1, includeAttr ? e.getValue().getattr() : null));
         return listing;
     }
 

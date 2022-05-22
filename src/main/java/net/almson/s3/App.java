@@ -67,9 +67,9 @@ public class App {
         
         FuseServer fuse;
         try {
-            var fs = new NullFS();
+//            var fs = new NullFS();
 //            var fs = new HelloFS();
-//            var fs = new MemoryFS();
+            var fs = new MemoryFS();
             fuse = new FuseServer (fs, mountPath, opts);
         }
         catch (FuseMountException e) {

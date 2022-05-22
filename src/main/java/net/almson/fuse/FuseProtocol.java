@@ -3,7 +3,6 @@ package net.almson.fuse;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.util.Arrays;
-import java.util.stream.Stream;
 import static net.almson.util.LoopUtils.range;
 import static net.almson.util.MathUtils.roundUp;
 
@@ -1543,39 +1542,27 @@ public final class FuseProtocol {
         }
     }
     
-    public record ReaddirOut(
-        Dirent[] entries
-    )
-        implements Response
-    {
-        public @Override int responseSize() { 
-            return Stream.of(entries).mapToInt(e -> e.responseSize()).sum(); 
-        }
-        public @Override void write (ByteBuffer buf) {
-            for (int i : range(entries.length))
-                entries[i].write(buf);
-        }
-        public @Override String toString() {
-            return Arrays.toString(entries);
-        }
+    public interface GenericDirent extends Response {
+        
     }
 
     public record Dirent (
         long    nodeid,
         long    nextOffset,
-//        int     namelen, // this is calculated from `name`
+//        int     namelen, // can't (efficiently) calculate this in constructor
         int     type,
-//        byte[]  name
-        String  name
+        byte[]  name
     )
-        implements Response
+        implements GenericDirent
     {
+        public Dirent(long nodeid, long nextOffset, int type, String  name) {
+            this (nodeid, nextOffset, type, name.getBytes(FILENAME_CHARSET));
+        }
+        
         final static int SIZE = 2*Long.BYTES + 2*Integer.BYTES;
 //        public @Override int responseSize() { return SIZE + name.length; }
-        public @Override int responseSize() { return roundUp(SIZE + name.getBytes(FILENAME_CHARSET).length, Long.BYTES); }
+        public @Override int responseSize() { return roundUp(SIZE + name.length, Long.BYTES); }
         public @Override void write (ByteBuffer buf) {
-            var name = this.name.getBytes(FILENAME_CHARSET);
-
             buf.putLong(nodeid);
             buf.putLong(nextOffset);
             buf.putInt(name.length);
@@ -1588,29 +1575,12 @@ public final class FuseProtocol {
                 buf.put((byte)0);
         }
     }
-    
-    public record ReaddirplusOut(
-        DirentPlus[] entries
-    )
-        implements Response
-    {
-        public @Override int responseSize() { 
-            return Stream.of(entries).mapToInt(e -> e.responseSize()).sum(); 
-        }
-        public @Override void write (ByteBuffer buf) {
-            for (int i : range(entries.length))
-                entries[i].write(buf);
-        }
-        public @Override String toString() {
-            return Arrays.toString(entries);
-        }
-    }
 
     public record DirentPlus (
         EntryOut entry,
         Dirent  dirent
     )
-        implements Response
+        implements GenericDirent
     {
         public @Override int responseSize() { return entry.responseSize() + dirent.responseSize(); }
         public @Override void write (ByteBuffer buf) {

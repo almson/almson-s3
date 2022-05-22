@@ -249,12 +249,28 @@ public class FuseServer implements AutoCloseable {
                     case READDIR -> {
                         var request = new ReadIn(buffer, ReaddirFlag.class);
                         log.debug("{}", request);
-                        yield fs.readdir(requestHeader, request);
+                        buffer.clear()
+                              .position(OutHeader.SIZE)
+                              .limit(OutHeader.SIZE + request.size());
+                        fs.readdirplus(requestHeader, request, buffer);
+                        var nReadBytes = buffer.position() - OutHeader.SIZE;
+                        yield new ReadOut(nReadBytes);
                     }
                     case READDIRPLUS -> {
                         var request = new ReadIn(buffer, ReaddirFlag.class);
                         log.debug("{}", request);
-                        yield fs.readdirplus(requestHeader, request);
+                        buffer.clear()
+                              .position(OutHeader.SIZE)
+                              .limit(OutHeader.SIZE + request.size());
+                        fs.readdirplus(requestHeader, request, buffer);
+                        var nReadBytes = buffer.position() - OutHeader.SIZE;
+                        yield new ReadOut(nReadBytes);
+                    }
+                    case RELEASEDIR -> {
+                        var request = new ReleaseIn(buffer);
+                        log.debug("{}", request);
+                        fs.releasedir(requestHeader, request);
+                        yield Response.EMPTY;
                     }
                     case LOOKUP -> {
                         var request = new LookupIn(buffer);
@@ -350,6 +366,8 @@ public class FuseServer implements AutoCloseable {
     
       private static void
     writeResponseBody(Response response, ByteBuffer buffer) {
+        if (response == Response.EMPTY)
+            return;
         log.debug(response.toString());
         response.write(buffer);
     }

@@ -14,7 +14,6 @@ import net.almson.fuse.FuseProtocol.*;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.PosixModeBits;
 import net.almson.fuse.RawFileSystem;
-import static net.almson.util.LoopUtils.range;
 import net.almson.util.Time;
 
 /**
@@ -32,7 +31,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     protected OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected void write(TFileHandle handle, long offset, int length, ByteBuffer buf) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
-    protected List<DirectoryEntry> readdir(String path, long offset) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    protected List<DirectoryEntry> readdir(String path, long offset, boolean includeAttr) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected CreateResponse create(String path, FlagSet<LinuxOpenFlags> flags, FlagSet<PosixModeBits> mode) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     
 //    protected final Time ENTRY_TIMEOUT = Time.ZERO;
@@ -61,10 +60,11 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         nodeIdToPath.put(FuseProtocol.UNKNOWN_NODEID, "..");
     }
     
-//    private final Map<String, Long> fileHandleToId = new ConcurrentHashMap<>();
-    private final Map<Long, TFileHandle> idToFileHandle = new ConcurrentHashMap<>();
+    private static final Object NULL_HANDLE = new Object();
     private final AtomicLong fileHandleIdGenerator = new AtomicLong();
+    private final Map<Long, Object> idToFileHandle = new ConcurrentHashMap<>();
     
+    private final Map<Long, List<GenericDirent>> readdirRemainders = new ConcurrentHashMap<>();
     
     
       public @Override InitOut
@@ -126,62 +126,113 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
         return toEntryOut(nodeid, attr);
     }
     
-      public final @Override ReaddirOut
-    readdir(InHeader requestHeader, ReadIn request) throws FuseErrorResponse {
+      public final @Override OpenOut
+    opendir(InHeader requestHeader, OpenIn request) throws FuseErrorResponse {
         String path = getPath(requestHeader.nodeid());
-//        TFileHandle fh = 
         
-        List<DirectoryEntry> entries = new ArrayList<>();
-        if (request.offset() == 0) {
-            entries.add(new DirectoryEntry (".", Long.MAX_VALUE, Attributes.NULL));
-            entries.add(new DirectoryEntry ("..", Long.MAX_VALUE, Attributes.NULL));
-        }
+        OpenResponse<TFileHandle> r = new OpenResponse<>(null, FlagSet.none());// opendir(path)
+        long fh = createFileHandleId(r.fileHandle());
         
-        entries.addAll (readdir(path, request.offset()));
-        
-        var dirents = new Dirent[entries.size()];
-        for (int i : range(entries.size())) {
-            var e = entries.get(i);
-            var childPath = getPath(requestHeader.nodeid(), e.name());
-            var childNodeid = computeNodeId(childPath);
-            dirents[i] = new Dirent
-                ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
-                , e.next_off()
-                , (e.attr().mode() & FileStat.S_IFMT) >> 12
-                , e.name());
-        }
-        
-        return new ReaddirOut(dirents);
+        return new OpenOut(fh, r.flags(), 0);
     }
     
-      public final @Override ReaddirplusOut
-    readdirplus(InHeader requestHeader, ReadIn request) throws FuseErrorResponse {
+      public final @Override void 
+    releasedir(InHeader requestHeader, ReleaseIn request) {
+        long fh = request.fh();
+        TFileHandle handle = getFileHandle(fh);
+        
+//        if (handle != null)
+//            releasedir(handle);
+        
+        if (readdirRemainders.containsKey(fh))
+            readdirRemainders.remove(fh);
+        
+        releaseFileHandle(fh);
+    }
+    
+      public final @Override void
+    readdir(InHeader requestHeader, ReadIn request, ByteBuffer out) throws FuseErrorResponse {
+        readdirImpl(requestHeader, request, out, false);
+    }
+    
+      public final @Override void
+    readdirplus(InHeader requestHeader, ReadIn request, ByteBuffer out) throws FuseErrorResponse {
+        readdirImpl(requestHeader, request, out, true);
+    }
+    
+      private void
+    readdirImpl(InHeader requestHeader, ReadIn request, ByteBuffer out, boolean includeAttr) throws FuseErrorResponse {
+        long nodeid = requestHeader.nodeid();
         String path = getPath(requestHeader.nodeid());
-//        TFileHandle fh = 
+        long fh = request.fh();
+        TFileHandle handle = getFileHandle(fh);
+        
+        if (readdirRemainders.containsKey(fh)) {
+            var remainder = readdirFill(out, readdirRemainders.get(fh));
+            if (remainder != null)
+                readdirRemainders.put(fh, remainder);
+            else
+                readdirRemainders.remove(fh);
+        }
         
         List<DirectoryEntry> entries = new ArrayList<>();
         if (request.offset() == 0) {
             entries.add(new DirectoryEntry (".", Long.MAX_VALUE, Attributes.NULL));
             entries.add(new DirectoryEntry ("..", Long.MAX_VALUE, Attributes.NULL));
         }
+        entries.addAll (readdir(path, request.offset(), includeAttr));
         
-        entries.addAll (readdir(path, request.offset()));
+        var listing = toDirents(entries, nodeid, includeAttr);
         
-        var dirents = new DirentPlus[entries.size()];
-        for (int i : range(entries.size())) {
-            var e = entries.get(i);
-            var childPath = getPath(requestHeader.nodeid(), e.name());
+        var remainder = readdirFill(out, listing);
+        if (remainder != null)
+            readdirRemainders.put(fh, remainder);
+        
+//        throw new NotImplementedException("Should we adopt libfuse convention of offset=0 signaling complete listing?");
+    }
+    
+      private List<GenericDirent>
+    toDirents(List<DirectoryEntry> entries, long parentNodeid, boolean includeAttr) {
+        var dirents = new ArrayList<GenericDirent>(entries.size());
+        for (var e : entries) {
+            var childPath = getPath(parentNodeid, e.name());
             var childNodeid = computeNodeId(childPath);
-            dirents[i] = new DirentPlus
-                (toEntryOut(childNodeid, e.attr())
-                , new Dirent
+            dirents.add
+                (includeAttr
+                ? new DirentPlus
+                    (toEntryOut(childNodeid, e.attr())
+                    , new Dirent
+                        ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
+                        , e.next_off()
+                        , (e.attr().mode() & FileStat.S_IFMT) >> 12
+                        , e.name()))
+                : new Dirent
                     ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
                     , e.next_off()
                     , (e.attr().mode() & FileStat.S_IFMT) >> 12
                     , e.name()));
         }
+        return dirents;
+    }
+    
+      private List<GenericDirent>
+    readdirFill(ByteBuffer buf, List<GenericDirent> listing) {
+        if (listing.isEmpty())
+            return null;
         
-        return new ReaddirplusOut(dirents);
+        var written = 0;
+        for (var entry : listing)
+            if (entry.responseSize() <= buf.remaining()) {
+                entry.write(buf);
+                written++;
+            }
+            else
+                break;
+
+        if (written == listing.size())
+            return null;
+
+        return listing.subList(written, listing.size());
     }
 
       public final @Override CreateOut 
@@ -215,14 +266,14 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     
       public final @Override void 
     read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseErrorResponse {
-        var handle = idToFileHandle.get(request.fh());
+        var handle = getFileHandle(request.fh());
 
         read(handle, request.offset(), request.size(), buffer); 
     }
     
       public final @Override WriteOut
     write(InHeader requestHeader, WriteIn request, ByteBuffer buf) throws FuseErrorResponse {
-        var handle = idToFileHandle.get(request.fh());
+        var handle = getFileHandle(request.fh());
         
         var pos = buf.position();
         write (handle, request.offset(), request.size(), buf);
@@ -289,40 +340,22 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
       private long
     createFileHandleId(TFileHandle fileHandle) {
         var id = fileHandleIdGenerator.incrementAndGet();
-        var oldFh = idToFileHandle.put(id, fileHandle);
+        var oldFh = idToFileHandle.put(id, fileHandle != null ? fileHandle : NULL_HANDLE);
         assert oldFh == null;
         return id;
-//        var ino = pathToNodeId.get(fileHandle);
-//        if (ino == null) {
-//            ino = nodeIdGenerator.incrementAndGet();
-//            var existing = pathToNodeId.put(path, ino);
-//            if (existing == null)
-//                nodeIdToPath.put(ino, path);
-//            else
-//                // concurrent conflict
-//                ino = existing;
-//        }
-//        
-//        return new Dentry(path, ino);
     }
     
       private TFileHandle
     getFileHandle(long id) {
         var fh = idToFileHandle.get(id);
-//        if (fh == null)
-//            throw new FuseFS
-        return fh;
-//        var ino = pathToNodeId.get(fileHandle);
-//        if (ino == null) {
-//            ino = nodeIdGenerator.incrementAndGet();
-//            var existing = pathToNodeId.put(path, ino);
-//            if (existing == null)
-//                nodeIdToPath.put(ino, path);
-//            else
-//                // concurrent conflict
-//                ino = existing;
-//        }
-//        
-//        return new Dentry(path, ino);
+        if (fh != NULL_HANDLE)
+            return (TFileHandle)fh;
+        else
+            return null;
+    }
+    
+      private void
+    releaseFileHandle(long id) {
+        idToFileHandle.remove(id);
     }
 }
