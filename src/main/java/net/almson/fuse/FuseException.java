@@ -2,6 +2,7 @@ package net.almson.fuse;
 
 import java.io.IOException;
 import java.nio.channels.AsynchronousCloseException;
+import java.nio.channels.ClosedChannelException;
 import jnr.constants.platform.linux.Errno;
 import static jnr.constants.platform.linux.Errno.EINVAL;
 import lombok.experimental.StandardException;
@@ -46,7 +47,7 @@ public class FuseException extends Exception {
        */
       static FuseException 
     of(IOException e) {
-        if (e instanceof AsynchronousCloseException)
+        if (e instanceof AsynchronousCloseException || e instanceof ClosedChannelException)
             return new FuseUnmountedException ("Filesystem been unmounted.", e);
         if (e.getMessage() == null)
             return new FuseException(e);

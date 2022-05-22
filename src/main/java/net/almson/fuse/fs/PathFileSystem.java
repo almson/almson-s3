@@ -15,7 +15,6 @@ import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.PosixModeBits;
 import net.almson.fuse.RawFileSystem;
 import static net.almson.util.LoopUtils.range;
-import static net.almson.util.MathUtils.divideRoundingUp;
 import net.almson.util.Time;
 
 /**
@@ -47,6 +46,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     private static final FlagSet<InitFlag> SUPPORTED_FLAGS
             = FlagSet.of
                     (InitFlag.BIG_WRITES
+                    , InitFlag.MAX_PAGES
                     , InitFlag.DO_READDIRPLUS);
     
     private final Map<String, Long> pathToNodeId = new ConcurrentHashMap<>();
@@ -68,16 +68,17 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     
     
       public @Override InitOut
-    init(InHeader requestHeader, InitIn request, int bufferSize) {
+    init(InHeader requestHeader, InitIn request, int pageSize, short maxPages) {
+        var bufferSize = pageSize * maxPages;
         return new InitOut
             (FuseProtocol.VERSION, FuseProtocol.MINOR_VERSION
-            , bufferSize
+            , (1<<17)
             , SUPPORTED_FLAGS
             , (short)0
             , (short)0
+            , bufferSize
             , 0
-            , 0
-            , (short)0
+            , maxPages
             , (short)0);
     }
     
@@ -127,8 +128,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     
       public final @Override ReaddirOut
     readdir(InHeader requestHeader, ReadIn request) throws FuseErrorResponse {
-        long nodeid = requestHeader.nodeid();
-        String path = getPath(nodeid);
+        String path = getPath(requestHeader.nodeid());
 //        TFileHandle fh = 
         
         List<DirectoryEntry> entries = new ArrayList<>();
@@ -156,8 +156,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     
       public final @Override ReaddirplusOut
     readdirplus(InHeader requestHeader, ReadIn request) throws FuseErrorResponse {
-        long nodeid = requestHeader.nodeid();
-        String path = getPath(nodeid);
+        String path = getPath(requestHeader.nodeid());
 //        TFileHandle fh = 
         
         List<DirectoryEntry> entries = new ArrayList<>();
@@ -203,8 +202,7 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
 
       public @Override OpenOut 
     open(InHeader requestHeader, OpenIn request) throws FuseErrorResponse {
-        long nodeid = requestHeader.nodeid();
-        String path = getPath(nodeid);
+        String path = getPath(requestHeader.nodeid());
         
         var r = open(path, request.flags());
         long fh = createFileHandleId(r.fileHandle());
@@ -224,7 +222,6 @@ public abstract class PathFileSystem<TFileHandle> implements RawFileSystem {
     
       public final @Override WriteOut
     write(InHeader requestHeader, WriteIn request, ByteBuffer buf) throws FuseErrorResponse {
-//        Dentry dentry = getPath(requestHeader.nodeid());
         var handle = idToFileHandle.get(request.fh());
         
         var pos = buf.position();

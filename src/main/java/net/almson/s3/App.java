@@ -14,7 +14,7 @@ import net.almson.fuse.FuseUnmountException;
 import net.almson.fuse.FuseUnmountedException;
 import net.almson.fuse.examples.HelloFS;
 import net.almson.fuse.examples.MemoryFS;
-import net.almson.fuse.examples.WriteOnlyFS;
+import net.almson.fuse.examples.NullFS;
 
 @Slf4j
 public class App {
@@ -67,9 +67,9 @@ public class App {
         
         FuseServer fuse;
         try {
-//            var fs = new WriteOnlyFS();
+            var fs = new NullFS();
 //            var fs = new HelloFS();
-            var fs = new MemoryFS();
+//            var fs = new MemoryFS();
             fuse = new FuseServer (fs, mountPath, opts);
         }
         catch (FuseMountException e) {

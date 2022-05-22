@@ -1530,7 +1530,6 @@ public final class FuseProtocol {
     }
     
     public record ReadOut(
-//        byte[] data
         int nReadBytes
     )
         implements Response
@@ -1540,7 +1539,6 @@ public final class FuseProtocol {
         }
         public @Override void write (ByteBuffer buf) {
             // to avoid unnecessary copies, we only pretend to write
-//            buf.put(data);
             buf.position(buf.position() + nReadBytes);
         }
     }

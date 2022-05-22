@@ -103,8 +103,8 @@ public class MemoryFS extends PathFileSystem<String> {
             int maxWriteIndex = offset + length;
             if (maxWriteIndex > contents.capacity()) {
                 // Need to grow the buffer
-                ByteBuffer newContents = ByteBuffer.allocate(maxWriteIndex * 2);
-                newContents.put(contents);
+                ByteBuffer newContents = ByteBuffer.allocate(maxWriteIndex + Math.min(maxWriteIndex, 1<<27));
+                newContents.slice().put(contents);
                 contents = newContents;
             }
             var contentsSlice = contents.slice().position(offset);

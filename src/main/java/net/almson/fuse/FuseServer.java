@@ -72,6 +72,7 @@ public class FuseServer implements AutoCloseable {
     protected static final Path FUSE_DEVICE_PATH = Path.of("/dev/fuse");
     protected static final int PAGE_SIZE = 4096; // need to dynamically fetch
     protected static final short MAX_PAGES = 32;
+//    protected static final short MAX_PAGES = 256;
     protected static final int BUFFER_USEABLE_SIZE = MAX_PAGES*PAGE_SIZE;
     protected static final int MAX_HEADER_SIZE = 4096;
     protected static final int BUFFER_SIZE = BUFFER_USEABLE_SIZE + MAX_HEADER_SIZE;
@@ -223,7 +224,7 @@ public class FuseServer implements AutoCloseable {
                     case INIT -> {
                         var request = new InitIn(buffer);
                         log.debug("{}", request);
-                        yield fs.init(requestHeader, request, BUFFER_USEABLE_SIZE);
+                        yield fs.init(requestHeader, request, PAGE_SIZE, MAX_PAGES);
                     }
                     case GETATTR -> {
                         var request = new GetattrIn(buffer);

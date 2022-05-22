@@ -12,7 +12,7 @@ public interface RawFileSystem {
     String name();
     String subtype();
     
-    default InitOut init(InHeader requestHeader, InitIn request, int bufferSize) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    default InitOut init(InHeader requestHeader, InitIn request, int pageSize, short maxPages) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut lookup(InHeader requestHeader, LookupIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default void forget(InHeader requestHeader, ForgetIn request) throws FuseErrorResponse { }
     default AttrOut getattr(InHeader requestHeader, GetattrIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
