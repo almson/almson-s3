@@ -89,6 +89,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
 
         MemoryFile() {
             contents = ByteBuffer.allocate(4096);
+            contents.limit(0);
         }
 
         MemoryFile(String text) {
@@ -106,9 +107,12 @@ public class MemoryFS extends PathFileSystem<String, String> {
             if (maxWriteIndex > contents.capacity()) {
                 // Need to grow the buffer
                 ByteBuffer newContents = ByteBuffer.allocate(maxWriteIndex + Math.min(maxWriteIndex, 1<<27));
+                newContents.limit(maxWriteIndex);
                 newContents.slice().put(contents);
                 contents = newContents;
             }
+            else if (maxWriteIndex > contents.limit())
+                contents.limit(maxWriteIndex);
             var contentsSlice = contents.slice().position(offset);
             contentsSlice.put(buffer);
             if (maxWriteIndex > contentsSlice.limit())
