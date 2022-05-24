@@ -2,7 +2,10 @@ package net.almson.fuse;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
-import java.util.Arrays;
+import lombok.Data;
+import lombok.experimental.Accessors;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.Tolerate;
 import static net.almson.util.LoopUtils.range;
 import static net.almson.util.MathUtils.roundUp;
 
@@ -836,14 +839,15 @@ public final class FuseProtocol {
         }
     }
 
-    public record BatchForgetIn (
-        int     count,
-        int     dummy,
-        long[]   data
-    )
-    {
+    @Data @Accessors(fluent = true) @FieldDefaults(makeFinal = true)
+    public static class BatchForgetIn {
+        int     count;
+        int     dummy;
+        long[]  data;
+        
+        @Tolerate
         BatchForgetIn(ByteBuffer buf) {
-            this (buf.getInt(), buf.getInt(), readLongs(buf));
+            this(buf.getInt(), buf.getInt(), readLongs(buf));
             assert buf.remaining() == 0;
         }
     }
