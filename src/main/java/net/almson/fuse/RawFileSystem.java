@@ -23,8 +23,10 @@ public interface RawFileSystem {
     default EntryOut mkdir(InHeader requestHeader, MkdirIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut mknod(InHeader requestHeader, MknodIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default OpenOut open(InHeader requestHeader, OpenIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    default void release(InHeader requestHeader, ReleaseIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default void read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default WriteOut write(InHeader requestHeader, WriteIn request, ByteBuffer buffer) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
+    default void flush(InHeader requestHeader, FlushIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default OpenOut opendir(InHeader requestHeader, OpenIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default void releasedir(InHeader requestHeader, ReleaseIn request) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     default void readdir(InHeader requestHeader, ReadIn request, ByteBuffer out) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }

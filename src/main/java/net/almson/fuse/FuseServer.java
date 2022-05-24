@@ -318,6 +318,12 @@ public class FuseServer implements AutoCloseable {
                         log.debug("{}", request);
                         yield fs.open(requestHeader, request);
                     }
+                    case RELEASE -> {
+                        var request = new ReleaseIn(buffer);
+                        log.debug("{}", request);
+                        fs.release(requestHeader, request);
+                        yield Response.EMPTY;
+                    }
                     case READ -> {
                         var request = new ReadIn(buffer, ReadFlag.class);
                         log.debug("{}", request);
@@ -331,6 +337,16 @@ public class FuseServer implements AutoCloseable {
                         var request = new WriteIn(buffer);
                         log.debug("{}", request);
                         yield fs.write(requestHeader, request, buffer);
+                    }
+                    case FLUSH -> {
+                        var request = new FlushIn(buffer);
+                        log.debug("{}", request);
+                        fs.flush(requestHeader, request);
+                        yield Response.EMPTY;
+                    }
+                    case DESTROY -> {
+                        run = false;
+                        yield null;  // no response
                     }
                     default -> throw new FuseErrorResponse.NotImplemented();
                 };

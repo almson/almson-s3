@@ -41,12 +41,9 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
     protected List<DirectoryEntry> readdir(TDirHandle handle, long offset, boolean includeAttr) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     protected CreateResponse create(String path, FlagSet<LinuxOpenFlags> flags, FlagSet<PosixModeBits> mode) throws FuseErrorResponse { throw new FuseErrorResponse.NotImplemented(); }
     
-//    protected final Time ENTRY_TIMEOUT = Time.ZERO;
-//    protected final Time ATTR_TIMEOUT = Time.ZERO;
-//    protected final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
-//    protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);
-    protected final Time ENTRY_TIMEOUT = Time.ofHours(1);
-    protected final Time ATTR_TIMEOUT = Time.ofHours(1);
+    protected final Time ENTRY_TIMEOUT = Time.ofSeconds(1);  // Time.MAX also ok?
+    protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);  // Time.MAX also ok?
+    protected final Time NOTFOUND_TIMEOUT = Time.ofSeconds(1);
     
     static final int BLOCK_SIZE = 4096;
     private static final FlagSet<InitFlag> SUPPORTED_FLAGS
@@ -63,15 +60,23 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         pathToNodeId.put("", FuseProtocol.ROOT_NODEID);
         nodeIdToPath.put(FuseProtocol.ROOT_NODEID, "");
         pathToNodeId.put(".", FuseProtocol.UNKNOWN_NODEID);
-        nodeIdToPath.put(FuseProtocol.UNKNOWN_NODEID, ".");
         pathToNodeId.put("..", FuseProtocol.UNKNOWN_NODEID);
-        nodeIdToPath.put(FuseProtocol.UNKNOWN_NODEID, "..");
     }
     
     private final AtomicLong fileHandleIdGenerator = new AtomicLong();
     private final Map<Long, Object> idToFileHandle = new ConcurrentHashMap<>();
     
     private final Map<Long, List<DirectoryEntry>> readdirRemainders = new ConcurrentHashMap<>();
+    
+    private final EntryOut ENTRY_NOT_FOUND
+        = new EntryOut
+            (FuseProtocol.UNKNOWN_NODEID
+            , 0
+            , NOTFOUND_TIMEOUT.toSecondsInt()
+            , NOTFOUND_TIMEOUT.toSecondsInt()
+            , (int)(NOTFOUND_TIMEOUT.toNanos() % 1_000_000_000)
+            , (int)(NOTFOUND_TIMEOUT.toNanos() % 1_000_000_000)
+            , Attributes.NULL.toAttr(0));
     
     
       public @Override InitOut
@@ -93,18 +98,14 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
     lookup(InHeader requestHeader, LookupIn request) throws FuseErrorResponse {
         String path = getPath(requestHeader.nodeid(), request.filename());
         
-        long nodeid;
-        Attributes attr;
         try {
-            attr = getattr(path);
-            nodeid = computeNodeId(path);
+            var attr = getattr(path);
+            long nodeid = lookupNodeId(path);
+            return toEntryOut(nodeid, attr);
         }
-        catch (FuseErrorResponse e) {
-            attr = Attributes.NULL;
-            nodeid = FuseProtocol.UNKNOWN_NODEID;
+        catch (FuseErrorResponse.DoesntExist e) {
+            return ENTRY_NOT_FOUND;
         }
-        
-        return toEntryOut(nodeid, attr);
     }
     
       public final @Override AttrOut
@@ -128,7 +129,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         String path = getPath(requestHeader.nodeid(), request.dirname());
         
         Attributes attr = mkdir(path, FlagSet.of(request.mode(), PosixModeBits.class));
-        long nodeid = computeNodeId(path);
+        long nodeid = lookupNodeId(path);
         
         return toEntryOut(nodeid, attr);
     }
@@ -222,7 +223,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
       private GenericDirent
     toDirent(DirectoryEntry e, long parentNodeid, boolean includeAttr) {
         var childPath = getPath(parentNodeid, e.name());
-        var childNodeid = computeNodeId(childPath);
+        var childNodeid = lookupNodeId(childPath);
         return includeAttr
             ? new DirentPlus
                 (toEntryOut(childNodeid, e.attr())
@@ -243,7 +244,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         String path = getPath(requestHeader.nodeid(), request.filename());
         
         CreateResponse<TFileHandle> r = create(path, request.flags(), request.mode());
-        long nodeid = computeNodeId(path);
+        long nodeid = lookupNodeId(path);
         long fh = createFileHandleId(r.fileHandle());
         
         return new CreateOut
@@ -292,8 +293,8 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         return new EntryOut
             (nodeid
             , 0
-            , ENTRY_TIMEOUT.toSecondsInt()
-            , ATTR_TIMEOUT.toSecondsInt()
+            , ENTRY_TIMEOUT.toNanos() / 1_000_000_000
+            , ATTR_TIMEOUT.toNanos() / 1_000_000_000
             , (int)(ENTRY_TIMEOUT.toNanos() % 1_000_000_000)
             , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
             , attr.toAttr(nodeid));
@@ -302,7 +303,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
       private AttrOut
     toAttrOut(long nodeid, Attributes attr) {
         return new AttrOut
-            (ATTR_TIMEOUT.toSecondsInt()
+            (ATTR_TIMEOUT.toNanos() / 1_000_000_000
             , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
             , 0
             , attr.toAttr(nodeid));
@@ -326,18 +327,18 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
     }
     
       private long
-    computeNodeId(String path) {
-        var ino = pathToNodeId.get(path);
-        if (ino == null) {
-            ino = nodeIdGenerator.incrementAndGet();
-            var existing = pathToNodeId.put(path, ino);
+    lookupNodeId(String path) {
+        var nodeid = pathToNodeId.get(path);
+        if (nodeid == null) {
+            nodeid = nodeIdGenerator.incrementAndGet();
+            var existing = pathToNodeId.put(path, nodeid);
             if (existing == null)
-                nodeIdToPath.put(ino, path);
+                nodeIdToPath.put(nodeid, path);
             else
                 // concurrent conflict
-                ino = existing;
+                nodeid = existing;
         }
-        return ino;
+        return nodeid;
     }
     
       private long
