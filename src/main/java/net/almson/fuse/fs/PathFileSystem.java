@@ -17,7 +17,9 @@ import net.almson.fuse.RawFileSystem;
 import net.almson.util.Time;
 
 /**
- *
+ * Abstract class that helps implement a file system based on paths and file handles rather than inode numbers.
+ * It also helps implement readdir.
+ * 
  * @author alex
  */
 public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFileSystem {

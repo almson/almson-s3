@@ -9,6 +9,8 @@ import jnr.constants.platform.Errno;
  * 
  * @implNote This class does not record a stack trace,
  * and has much better performance than usual exceptions.
+ * Testing shows that throwing and catching it takes 10ns,
+ * compared to over 5000ns for a regular exception.
  * 
  * @author alex
  */

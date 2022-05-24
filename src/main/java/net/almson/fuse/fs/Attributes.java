@@ -120,9 +120,9 @@ public record Attributes (
             , 0);
     }
     
-    Attr toAttr(long nodeid) {
+    Attr toAttr(long ino) {
         return new Attr
-            (nodeid
+            (ino
             , size
             , divideRoundingUp(size, BLOCK_SIZE)
             , atime.toSecondsInt()

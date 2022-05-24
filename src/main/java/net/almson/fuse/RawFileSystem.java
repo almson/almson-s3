@@ -4,7 +4,9 @@ import java.nio.ByteBuffer;
 import net.almson.fuse.FuseProtocol.*;
 
 /**
- *
+ * Low-level interface for directly implementing the FUSE protocol.
+ * You probably want to inherit from an abstract class like {@link net.almson.fuse.fs.PathFileSystem}.
+ * 
  * @author alex
  */
 public interface RawFileSystem {

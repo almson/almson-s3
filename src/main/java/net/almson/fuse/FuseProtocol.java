@@ -7,8 +7,23 @@ import static net.almson.util.LoopUtils.range;
 import static net.almson.util.MathUtils.roundUp;
 
 /**
- * Converted from linux/fuse.h with some things from libfuse fuse_kernel.h.
+ * The FUSE protocol data structures.
+ * Assembled from {@code linux/fuse.h}, {@code libfuse/fuse_kernel.h}, {@code go-fuse}, and other sources.
  * 
+ * <p> The best documentation is the Linux kernel git commit messages and the source code.
+ * Use {@code git blame} on the Linux {@code fuse.h} (as well as the {@code libfuse fuse_kernel.h})
+ * to find relevant commits.
+ * I've assembled links to some of the features in the file {@code PROTOCOL CHANELOG.md}.
+ * Be careful that a lot of the information online is specific to {@code libfuse}.
+ * 
+ * @see <a href="https://man.archlinux.org/man/core/man-pages/fuse.4.en">fuse(4) man page</a>
+ * @see <a href="https://docs.kernel.org/filesystems/fuse.html">docs.kernel.org FUSE</a>
+ * @see <a href="https://docs.kernel.org/filesystems/fuse.html">docs.kernel.org FUSE I/O Modes</a>
+ * @see <a href="https://github.com/torvalds/linux/blob/master/include/uapi/linux/fuse.h">Linux fuse.h</a>
+ * @see <a href="https://github.com/libfuse/libfuse/blob/master/include/fuse_kernel.h">libfuse fuse_kernel.</a>
+ * @see <a href="https://man.archlinux.org/man/core/util-linux/mount.8.en">mount(8) options.</a>
+ * @see <a href="http://ptspts.blogspot.com/2009/11/fuse-protocol-tutorial-for-linux-26.html">Yet another unfinished FUSE doc 1</a>
+ * @see <a href="https://duckduckgo.com/?t=ffab&q=fuse+wire+protocol&ia=web">Some useful notes and links</a>
  * @author alex
  */
 public final class FuseProtocol {

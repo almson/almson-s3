@@ -1,0 +1,468 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this file,
+   - You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!DOCTYPE html>
+<html platform="linux"><head>
+  <meta http-equiv="Content-Security-Policy" content="default-src chrome:; img-src data: *; media-src *; object-src 'none'">
+  <meta content="text/html; charset=UTF-8" http-equiv="content-type">
+  <meta name="viewport" content="width=device-width; user-scalable=0">
+  <link rel="stylesheet" href="chrome://global/skin/aboutReader.css" type="text/css">
+  <link rel="stylesheet" href="chrome://global/skin/aboutReaderPocket.css" type="text/css">
+<link rel="stylesheet" href="chrome://global/skin/narrate.css"><title>FUSE protocol tutorial for Linux 2.6</title><link rel="shortcut icon" href="http://ptspts.blogspot.com/favicon.ico"></head>
+
+<body class="light sans-serif loaded" style="--font-size: 20px; --content-width: 40em;">
+  <div class="top-anchor"></div>
+
+  <div id="toolbar" class="toolbar-container" style="">
+    <div class="toolbar reader-toolbar">
+      <div class="reader-controls" articledir="ltr">
+        <button class="close-button button " data-telemetry-id="reader-close" aria-label="Close Reader View"><span class="hover-label">Close Reader View</span></button>
+        <ul class="dropdown style-dropdown">
+          <li>
+            <button class="dropdown-toggle button style-button" data-telemetry-id="reader-type-controls" aria-label="Type controls"><span class="hover-label">Type controls</span></button>
+          </li>
+          <li class="dropdown-popup">
+            <div class="dropdown-arrow"></div>
+            <div class="font-type-buttons radiorow"><input id="radio-itemsans-serif-button" type="radio" class="radio-button" name="font-type" checked="checked"><label for="radio-itemsans-serif-button" class="sans-serif-button" checked="true">Sans-serif</label><input id="radio-itemserif-button" type="radio" class="radio-button" name="font-type"><label for="radio-itemserif-button" class="serif-button">Serif</label></div>
+            <div class="font-size-buttons buttonrow">
+              <button class="minus-button" title="Decrease Font Size"></button>
+              <span class="font-size-value">5</span>
+              <button class="plus-button" title="Increase Font Size">
+            </button></div>
+            <div class="content-width-buttons buttonrow">
+               <button class="content-width-minus-button" title="Decrease Content Width"></button>
+               <span class="content-width-value">5</span>
+               <button class="content-width-plus-button" title="Increase Content Width">
+            </button></div>
+            <div class="line-height-buttons buttonrow">
+                <button class="line-height-minus-button" title="Decrease Line Height"></button>
+                <span class="line-height-value">4</span>
+                <button class="line-height-plus-button" title="Increase Line Height">
+            </button></div>
+            <div class="color-scheme-buttons radiorow"><input id="radio-itemlight-button" type="radio" class="radio-button" name="color-scheme" checked="checked"><label for="radio-itemlight-button" class="light-button" checked="true" title="Color Scheme Light">Light</label><input id="radio-itemdark-button" type="radio" class="radio-button" name="color-scheme"><label for="radio-itemdark-button" class="dark-button" title="Color Scheme Dark">Dark</label><input id="radio-itemsepia-button" type="radio" class="radio-button" name="color-scheme"><label for="radio-itemsepia-button" class="sepia-button" title="Color Scheme Sepia">Sepia</label></div>
+          </li>
+        </ul>
+      <ul class="dropdown narrate-dropdown"><li><button class="dropdown-toggle button narrate-toggle" data-telemetry-id="reader-listen" aria-label="Listen" hidden=""><span class="hover-label">Listen</span></button></li><li class="dropdown-popup"><div class="narrate-row narrate-control"><button class="narrate-skip-previous" disabled="disabled" title="Back"></button><button class="narrate-start-stop" title="Start (N)"></button><button class="narrate-skip-next" disabled="disabled" title="Forward"></button></div><div class="narrate-row narrate-rate"><input class="narrate-rate-input" value="0" step="5" max="100" min="-100" type="range" title="Speed"></div><div class="narrate-row narrate-voices"><div class="voiceselect voice-select"><button class="select-toggle" aria-controls="voice-options">
+      <span class="label">Voice:</span> <span class="current-voice"></span>
+    </button>
+    <div class="options" id="voice-options" role="listbox"></div></div></div><div class="dropdown-arrow"></div></li></ul><button data-buttonid="pocket-button" data-telemetry-id="reader-save-to-pocket" class="button pocket-button" aria-label="Save To Pocket" style="background-image: url(&quot;chrome://global/skin/icons/pocket.svg&quot;); background-size: 16px 16px;"><span class="hover-label">Save To Pocket</span></button></div>
+    </div>
+  </div>
+
+  <div class="container" style="--line-height: 1.6em;" dir="ltr" lang="undefined">
+    <div class="header reader-header reader-show-element">
+      <a class="domain reader-domain" href="http://ptspts.blogspot.com/2009/11/fuse-protocol-tutorial-for-linux-26.html">ptspts.blogspot.com</a>
+      <div class="domain-border"></div>
+      <h1 class="reader-title">FUSE protocol tutorial for Linux 2.6</h1>
+      <div class="credits reader-credits"></div>
+      <div class="meta-data">
+        <div class="reader-estimated-time" dir="ltr">12-16 minutes</div>
+      </div>
+    </div>
+
+    <hr>
+
+    <div class="content">
+      <div class="moz-reader-content reader-show-element"><div id="readability-page-1" class="page"><div id="post-body-1329467258630264374" itemprop="description articleBody">
+<h3>Introduction and copyright</h3>
+
+<p>This is a tutorial on writing <a href="http://fuse.sf.net/">FUSE</a>
+(Filesystem in UserSpacE for Linux and other systems)
+servers speaking the
+FUSE protocol and the wire format, as used on
+the <tt>/dev/fuse</tt> device for communication between the Linux 2.6 kernel
+(FUSE client) and the userspace filesystem implementation (FUSE server).
+This tutorial is useful for writing a FUSE server witout using
+<i>libfuse.</i> This tutorial is not a reference: it doesn't contain
+everything, but you should be able to figure out the rest yourself.
+
+</p><p>This document has been written by <i>Péter Szabó</i> on
+2009-11-15. It can be used and redistributed under a <a rel="license" href="http://creativecommons.org/licenses/by-sa/2.5/ch/">Creative Commons
+Attribution-Share Alike 2.5 Switzerland License</a>.
+
+</p><p>This tutorial was based on versions 7.5 and 7.8 of the FUSE protocol
+(<i>FUSE_KERNEL_VERSION . FUSE_KERNEL_MINOR_VERSION</i>), but it should work
+with newer versions in the 7 major series.
+
+</p><p>This tutorial doesn't give all the details. For that see
+<a href="http://code.google.com/p/pts-mini-gpl/source/browse/#svn/trunk/pts-fuse">the
+sample Python source code for a FUSE server</a>.
+
+</p><h3>Further reading</h3>
+
+<p>There is no complete and up-to-date reference manual for the FUSE
+protocol. The best documents and sources are:
+
+</p><ul>
+<li><a href="http://www.cs.queensu.ca/~wolfe/misc/rtbfs/fuse-7.8.xml">FUSE
+    8.8 Protocol for Linux</a>;
+</li><li><a href="http://fuse.cvs.sourceforge.net/fuse/fuse/kernel/fuse_kernel.h?&amp;view=markup">fuse_kernel.h</a>,
+    the C header file with structure and constant definitions;
+</li><li><a href="http://sourceforge.net/projects/fuse/files/fuse-2.X/">The FUSE
+    source code</a> containing the source of the <i>fuse</i> kernel module,
+    the <i>libfuse</i> userspace C library, and <i>fusermount</i> (it's
+    not too long, not too hard to understands, and contains a full
+    implementation);
+</li><li><a href="http://code.google.com/p/pts-mini-gpl/source/browse/#svn/trunk/pts-fuse">the
+    sample Python source code accompanying this tutorial</a>;
+</li><li><a href="http://sourceforge.net/apps/mediawiki/fuse/index.php?title=FuseProtocolSketch">FUSE
+    protocol sketch</a>.
+</li></ul>
+
+<h3>Requirements</h3>
+
+<ul>
+<li>Linux 2.6 (even though FUSE has been ported to many operating systems,
+    this tutorial focuses on the default Linux implementatation);
+</li><li>the <i>fuse</i> kernel module 7.5 or later compiled and loaded;
+</li><li>you being familiar with writing a FUSE server (with <i>libfuse</i> or
+    one of the Perl, Python, Ruby or other scripting language bindings);
+</li><li>support for running external programs (like with <i>system(3)</i>) in
+    the programming language;
+</li><li>support for creating socketpairs (<i>socketpair(2)</i>) in the
+    programming language;
+</li><li>support for receiving filehandles (with <i>recvmsg(2)</i>) in the
+    programming language (this is tricky, see below).
+</li></ul>
+
+<h3>Overview of the operation of a FUSE server</h3><p>
+
+This overview assumes that the FUSE server is single-threaded.
+
+</p><ol>
+<li>Fetch the mount point and the mount options from the command-line.
+</li><li>Optionally, create the directory <tt>$MOUNT_POINT</tt> (<i>libfuse</i>
+    doesn't do this).
+</li><li>Optionally, do a <tt>fusermount -u $MOUNT_POINT</tt> to clean up an
+    existing or stale FUSE filesystem in the mount point directory.
+    (<i>libfuse</i> doesn't do this).
+</li><li>Run <i>fusermount(1)</i> to mount a filesystem.
+</li><li>Receive the <i>/dev/fuse</i> filehandle from <i>fusermount(1)</i>.
+</li><li>Receive, process and rely o the FUSE_INIT message.
+</li><li>In an infinite loop:
+  <ol>
+  <li>Receive a message (with a buffer or ≤ 8192 bytes,
+      recommended 65536 + 100 bytes)
+      from the FUSE client on the file descriptor.
+  </li><li>If ENODEV is the result, or FUSE_DESTROY is received, break from the
+      loop.
+  </li><li>Process the message.
+  </li><li>Send the reply to on the file descriptor, except for FUSE_FORGET.
+  </li></ol>
+</li><li>Clean up so your backend filesystem remains in consistent state.
+</li><li>Exit from the FUSE server process.
+</li></ol>
+
+<p><i>fusermount(1)</i>, when called above does the following:
+
+</p><ol>
+<li>Uses its setuid bit to run as root.
+</li><li>Opens the character device <tt>/dev/fuse</tt>.
+</li><li>Mounts the filesystem with the <i>mount(2)</i> system call, passing the
+    file descripto of <tt>/dev/fuse</tt> to it.
+</li></ol>
+
+<p>Steps of running <i>fusermount(1)</i> and obtaining the
+<tt>/dev/fuse</tt> file descriptor:
+
+</p><ol>
+<li>Create a socketpair (AF_UNIX, SOCK_STREAM) with fd0 and fd1 as
+    file descriptors.
+</li><li>Run (with <i>system(3)</i>):
+    <tt>export _FUSE_COMMFD=$FD0; fusermount -o $OPTS $MOUNT_POINT</tt> .
+    Example: <tt>export _FUSE_COMMFD=3; fusermount -o ro /tmp/foo</tt> .
+</li><li>Receive the <tt>/dev/fuse</tt> file descriptor from fd1. This is tricky.
+    See <i>receive_fd</i> function in
+    <a href="http://code.google.com/p/pts-mini-gpl/source/browse/trunk/pts-fuse/receive_fd.c">the sample receive_fd.c</a>
+    for this.
+    <a href="http://code.google.com/p/pts-mini-gpl/source/browse/trunk/pts-fuse/fuse0.py">The
+    sample fuse0.py</a>
+    contains a Python implementation (using the <i>ctypes</i> or the
+    <i>dl</i> module to call C code).
+</li><li>Close fd0 and fd1.
+</li></ol>
+
+<h3>Wire format and communication</h3>
+
+<p>Once you have received the <tt>/dev/fuse</tt> file descriptor, do a
+<tt>read(dev_fuse_fd, bug, 8192)</tt> on it to read the FUSE_INIT message,
+and you have to send your reply. After that, you should be reading more
+messages, and reply to all of them in sequence (except for FUSE_DESTROY and
+FUSE_FORGET messages, which don't require a reply).
+
+All input (FUSE client → server) message types share the same,
+fixed-length header format, but the message may contain optional, possible
+variable-length parts as well, depending the message type (opcode).
+Nevertheless, the whole message must be read in a single <i>read(3)</i>, so
+you have to preallocate a buffer for that (at least 8192 bytes, may be
+larger based on FUSE_INIT negotiation, preallocate 65536 + 100 bytes to
+be safe). All integers in messages are
+unsigned (except for the negative of errno).
+
+</p><p>The input message header is:
+
+</p><ul>
+<li><tt>uint32 size;</tt> size of the message in bytes, including the header;
+</li><li><tt>uint32 opcode;</tt> one of the FUSE_* constants describing the
+    message type and the interpretation of the rest of the header;
+</li><li><tt>uint64 unique;</tt> unique identifier of the message, must be
+    repeated in the reply;
+</li><li><tt>uint64 nodeid;</tt> nodeid (describing a file or directory) this
+    message applies to (can be FUSE_ROOT_ID == 1, or a larger number, what
+    you have returned in a previous FUSE_LOOKUP repy);
+</li><li><tt>uint32 uid;</tt> the fsuid (user ID) of the process initiating the
+    operation (use this for access control checks if needed);
+</li><li><tt>uint32 gid;</tt> the fsgid (group ID) of the process initiating the
+    operation (use this for access control checks if needed);
+</li><li><tt>uint32 gid;</tt> the PID (process ID) of the process initiating the
+    operation;
+</li><li><tt>uint32 padding;</tt> zeroes to pad up to 64-bits.
+</li></ul><p>
+
+The interpretation of the rest of the input message depends on the opcode.
+The most common input message types are:
+
+</p><ul>
+<li>FUSE_LOOKUP = 1: input is a <tt>'\0'</tt>-terminated filename
+    without slashes (relative to nodeid), output is
+    <tt>struct fuse_entry_out</tt>;
+</li><li>FUSE_FORGET = 2: input is a <tt>struct fuse_forget_in</tt>, there is
+    no output message;
+</li><li>FUSE_GETATTR = 3: input is empty, output is
+    <a href="#struct-fuse_attr_out"><tt>struct fuse_attr_out</tt></a>;
+</li><li>FUSE_OPEN = 14: input is <tt>struct fuse_open_in</tt>, output is
+    <tt>struct fuse_open_out</tt>;
+</li><li>FUSE_READ = 15: input is <tt>struct fuse_read_in</tt>, output is the
+    byte sequence read;
+</li><li>FUSE_RELEASE = 18: input is <tt>struct fuse_release_in</tt>, output is
+    empty;
+</li><li>FUSE_INIT = 26: input is <a href="#struct-fuse_init_in"><tt>struct
+    fuse_init_in</tt></a>, output is
+    <a href="#struct-fuse_init_out"><tt>struct fuse_init_out</tt></a>;
+</li><li>FUSE_OPENDIR = 27: input is <tt>struct fuse_open_in</tt>, output is
+    <tt>struct fuse_open_out</tt>;
+</li><li>FUSE_READDIR = 28: input is <tt>struct fuse_read_in</tt>, output is the
+    byte sequence read (serialized as FUSE-specific dirents);
+</li><li>FUSE_RELEASEDIR = 29: input is <tt>struct fuse_release_in</tt>, output is
+    empty;
+</li><li>FUSE_DESTROY = 38: input is empty; there is no output message.
+</li></ul><p>
+
+For a read-only filesystem with some files and directories, it is enough to
+implement only the opcodes above. See
+<a href="http://research.cs.queensu.ca/~wolfe/misc/rtbfs/fuse-7.8.xml#opcodes">more
+opcodes and their coressponding C structs in the table</a>. The linked
+document contains more details about some of the message fields. The
+complete up-to-date opcodes and message structs can be found in
+<a href="http://fuse.cvs.sourceforge.net/fuse/fuse/kernel/fuse_kernel.h?&amp;view=markup">fuse_kernel.h</a>.
+
+Each reply output message (FUSE server → client) starts with this
+header:
+
+</p><ul>
+<li><tt>uint32 size;</tt> size of the message in bytes, including the header;
+</li><li><tt>int32 error;</tt> zero for successful completion, a negative errno
+    value (such as -EIO or -ENOENT) on failure; upon failure, only the reply
+    header is sent;
+</li><li><tt>uint64 unique;</tt> unique identifier copied from the input message;
+</li></ul>
+
+<p>Please note that you have to write the whole reply at once (one
+<i>write(2)</i> call). Using any kind of buffered IO (such as
+<i>stdio.h</i> or C++ streams) can lead to problems, so don't do that.
+
+</p><p>Feel free to experiment: whatever junk you write as a reply, it won't
+make the kernel crash, but you'll get an EINVAL errno for the <i>write(2)</i>
+call.
+
+</p><p>Your FUSE server doesn't have to implement all possible operations
+(opcodes). By default, you can just return ENOSYS as errno for any operation
+(except for FUSE_INIT, FUSE_DESTROY and FUSE_FORGET) you don't want to
+implement.
+
+</p><p>Common errno values the FUSE server can return:
+
+</p><ul>
+<li>ENOSYS: The operation (opcode) is not implemented.
+</li><li>EIO: Generic I/O error, if other errno values are not appropriate.
+</li><li>EACCES: Permission denied.
+</li><li>EPERM: Operation not permitted. Most of the time you need EACCES
+    instead.
+</li><li>ENOENT: No such file or directory.
+</li><li>ENOTDIR: Not a directoy. Return it if a directory operation was
+    attempted on a nodeid which is not a directory.
+</li></ul>
+
+<p>The format of <tt>struct fuse_init_in</tt> used in FUSE_INIT:
+
+</p><ul>
+<li><tt>uint32 init_major;</tt> the FUSE_KERNEL_VERSION in the kernel; must
+be exactly the same your code supports;
+</li><li><tt>uint32 init_minor;</tt> the FUSE_KERNEL_MINOR_VERSION in the kernel;
+must be at least what your code supports;
+</li><li><tt>uint32 init_readahead;</tt> ??;
+</li><li><tt>uint32 init_flags;</tt> ??;
+</li></ul>
+
+<p>The format of <tt>struct fuse_init_out</tt> reply used in FUSE_INIT:
+
+</p><ul>
+<li><tt>uint32 major;</tt> the same as FUSE_KERNEL_VERSION in the input;
+</li><li><tt>uint32 minor;</tt> at most FUSE_KERNEL_MINOR_VERSION (init_minor) in
+    the input, feel free to set it to less if you don't support the newest
+    version;
+</li><li><tt>uint32 max_readahead;</tt> ?? set it to 65536;
+</li><li><tt>uint32 flags;</tt> ?? set it to 0;
+</li><li><tt>uint32 unused;</tt> set it to 0;
+</li><li><tt>uint32 max_write;</tt> ?? set it to 65536;
+</li></ul><p>
+
+You have to implement FUSE_GETATTR to make the user able to do an </p><tt>ls
+-l</tt><p> (or <i>stat(2)</i>) on the mount point. It will be caled with
+nodeid FUSE_ROOT_ID (== 1) for the mount point.
+
+<a name="struct-fuse_attr_out"></a></p><p>The format of <tt>struct fuse_attr_out</tt> reply used in FUSE_GETATTR:
+
+</p><ul>
+<a name="attr_value"></a>
+<li><tt>uint64 attr_value;</tt> number of seconds the kernel is allowed to
+cache the attributes returned, without issuing a FUSE_GETATTR call again;
+a zero value is OK; for non-networking filesystems you can set a very high
+value, since nobody else would change the attributes anyway;
+</li><li><tt>uint32 attr_value_ns;</tt> number of nanoseconds to add to attr_value;
+</li><li><tt>uint32 padding;</tt> to 64 bits;
+</li><li><tt><a href="#struct-fuse_attr">struct fuse_attr</a> attr;</tt> node attributes (permissions, owners etc.).
+</li></ul>
+
+<p>The format of <tt>struct fuse_attr</tt> reply used in FUSE_GETATTR and
+FUSE_LOOKUP:
+
+</p><ul>
+<li><tt>uint64 ino;</tt> inode number copied to <tt>st_ino</tt>; can be any
+positive integer, the kernel doesn't depend on its uniqueness; it has no
+releation to nodeids used in FUSE (except for the name);
+</li><li><tt>uint64 size;</tt> file size in bytes (or 0 for devices); make sure
+you set it correctly, because the kernel would truncate rads at this size
+even if your FUSE_READ returns more; be aware of the size being cached
+(using <a href="#attr_value"><tt>attr_value</tt></a>);
+</li><li><tt>uint64 blocks;</tt> number of 512-byte blocks occupied on disk; you
+can safely set it to zero or any arbitrary value;
+</li><li><tt>uint64 atime;</tt> the last access (read) time, in seconds since the
+Unix epoch;
+</li><li><tt>uint64 mtime;</tt> the last content modification (write) time, in seconds
+since the Unix epoch;
+</li><li><tt>uint64 ctime;</tt> the last attribute (inode) change time, in
+seconds since the Unix epoch;
+</li><li><tt>uint32 atime_ns;</tt> nanoseconds part of atime;
+</li><li><tt>uint32 mtime_ns;</tt> nanoseconds part of mtime;
+</li><li><tt>uint32 ctime_ns;</tt> nanoseconds part of ctime;
+</li><li><tt>uint32 more;</tt> file type and permissions; example file:
+<tt>S_IFREG | 0644</tt>; example directory: <tt>S_IFDIR | 0755</tt>;
+</li><li><tt>uint32 nlink;</tt> total number of hard links; set it to 1 for both
+    files and directories by default; for directories, you can speed up some
+    listing operations (such as <i>find(1)</i>) by setting it to 2 + the
+    number of subdirectories;
+</li><li><tt>uint32 uid;</tt> user ID of the owner
+</li><li><tt>uint32 gid;</tt> group ID of the owner
+</li><li><tt>uint32 rdev;</tt> device major and minor number for device for
+character devices (<tt>mode &amp; S_IFCHR</tt>) and block devices
+(<tt>mode &amp; S_IFBLK</tt>).
+</li></ul>
+
+<h3>Nodeid and generation number rules</h3><p>
+
+In FUSE_LOOKUP you should return entry_nodeid and generation numbers. If I
+undestand correctly, the following rules hold:
+
+</p><ol>
+<li>When a (nodeid, name) pair selected which you have never returned
+    before, you can return any entry nodeid and generation number (except
+    for those which are in use, see below). These
+    two numbers uniquely identify the node for the kernel.
+</li><li>When called again for the same (nodeid, name) pair, you must return
+    the same entry_nodeid and generation numbers. (So you must remember what
+    numbers you have returned previously).
+</li><li>You should count the number of FUSE_LOOKUP requests on the same (nodeid,
+    name). When you receive a FUSE_FORGET request for the specified entry
+    nodeid, you must decrement the counter by the nlookups field of the
+    FUSE_FORGET request. Once the counter is 0, you may safely forget about
+    the entry nodeid (so it no longer considered to
+    be in use), and next time you may return the
+    same or a different nodeid at your choice for the same (nodeid, name) --
+    but with an increased generation number.
+</li><li>You must never return the same nodeid with the same generation number
+    again for a different inode, even after FUSE_FORGET dropped the
+    reference counter to 0. That is: nodeids that have
+    been released by the kernel may be recycled with a different
+    generation number (but not with the same one!).
+</li></ol>
+
+<h3>How to list the entries in a directory</h3><p>
+
+TODO
+
+</p><h3>How to read the contents of a file</h3><p>
+
+TODO
+
+</p><h3>Other TODO</h3><p>
+
+This tutorial is work in progress. In the meantime, please see
+<a href="http://code.google.com/p/pts-mini-gpl/source/browse/#svn/trunk/pts-fuse">the
+sample Python source code for a FUSE server</a>.
+
+</p><h3>Open questions</h3>
+
+<ul>
+<li>How does nodeid and generation allocation and deallocation work?
+</li><li>How to run a multithreaded FUSE server?
+</li></ul>
+
+</div></div></div>
+    </div>
+
+    <div>
+      <div class="reader-message"></div>
+    </div>
+    <div aria-owns="toolbar"></div>
+  </div>
+
+  <div id="pocket-cta-container" hidden="">
+    <div class="pocket-cta-inner" id="pocket-cta-only">
+      <div class="pocket-cta">
+        <header class="pocket-cta-header">Save anything from across the web in Pocket, your personal library.</header>
+        <p class="pocket-cta-subhead">As part of the Firefox family, 
+Pocket provides a quiet, calm space that’s perfect for reading. It 
+strips away all the distractions of the internet so you can really 
+focus.</p>
+        <a href="https://getpocket.com/signup?utm_source=firefox_reader&amp;utm_medium=variant_cta_only" class="pocket-btn pocket-sign-up"><strong>Sign up</strong> - it’s free</a>
+        <a href="https://getpocket.com/explore?utm_source=firefox_reader&amp;utm_medium=variant_cta_only" class="pocket-btn pocket-discover-more"><strong>Discover more</strong></a>
+      </div>
+      <button class="pocket-dismiss-cta" title="Dismiss"></button>
+    </div>
+
+    <div class="pocket-cta-inner" id="pocket-cta-and-recs">
+      <div class="pocket-recs-top">
+        <div class="col">
+          <header class="pocket-cta-header">Discover the most thought-provoking stories out there, curated by Pocket.</header>
+          <p class="pocket-cta-subhead">As part of the Firefox family, 
+Pocket surfaces the best articles out there—new perspectives, intriguing
+ deep-dives, timeless classics—and we do this with the same dedication 
+to privacy you’ve come to expect from Firefox and Mozilla. </p>
+        </div>
+        <div class="col">
+          <button class="pocket-collapse-recs"></button>
+        </div>
+      </div>
+
+      <div class="pocket-recs"></div>
+
+      <div class="pocket-sign-up-wrapper">
+        <a href="https://getpocket.com/explore?utm_source=firefox_reader&amp;utm_medium=variant_cta_plus_recs" class="pocket-btn pocket-sign-up"><strong>Discover more</strong></a>
+      </div>
+    </div>
+  </div>
+
+
+
+</body></html>
