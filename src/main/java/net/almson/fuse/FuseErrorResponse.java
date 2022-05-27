@@ -14,7 +14,7 @@ import jnr.constants.platform.Errno;
  * 
  * @author alex
  */
-public class FuseErrorResponse extends Throwable {
+public class FuseErrorResponse extends RuntimeException {
     
     /**
      * A generic FUSE error response.

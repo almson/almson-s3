@@ -41,7 +41,7 @@ public class HelloFS extends PathFileSystem<String, String> {
     subtype() { return "hello-fuse"; }
 
       public @Override Attributes 
-    getattr(String path) throws FuseErrorResponse {
+    getattr(String path) {
         return switch (path) {
             case "" -> 
                 HELLO_DIR_ATTR;
@@ -53,12 +53,12 @@ public class HelloFS extends PathFileSystem<String, String> {
     }
     
       protected @Override OpenResponse<String> 
-    opendir(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { 
+    opendir(String path, FlagSet<LinuxOpenFlags> flags) { 
         return new OpenResponse<>(path, FlagSet.none());
     }
 
       public @Override List<DirectoryEntry>
-    readdir(String path, long offset, boolean includeAttr) throws FuseErrorResponse {
+    readdir(String path, long offset, boolean includeAttr) {
         if (offset == 1)
             return List.of();
         
@@ -71,7 +71,7 @@ public class HelloFS extends PathFileSystem<String, String> {
     }
 
       public @Override OpenResponse<String>
-    open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse {
+    open(String path, FlagSet<LinuxOpenFlags> flags) {
         return switch (path) {
             case HELLO_PATH ->
                 new OpenResponse<>(path, FlagSet.none());
@@ -82,7 +82,7 @@ public class HelloFS extends PathFileSystem<String, String> {
     }
 
       public @Override void
-    read(String path, long offset, int length, ByteBuffer buf) throws FuseErrorResponse {
+    read(String path, long offset, int length, ByteBuffer buf) {
         switch (path) {
             case HELLO_PATH -> {
                 byte[] bytes = HELLO_STR.getBytes();

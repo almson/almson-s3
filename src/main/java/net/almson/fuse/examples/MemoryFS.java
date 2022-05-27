@@ -179,7 +179,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
 
     @Override
-    public CreateResponse create(String path, FlagSet<LinuxOpenFlags> flags, FlagSet<PosixModeBits> mode) throws FuseErrorResponse {
+    public CreateResponse create(String path, FlagSet<LinuxOpenFlags> flags, FlagSet<PosixModeBits> mode) {
         if (rootDirectory.lookup(path) != null) 
             throw new FuseErrorResponse.Exists();
         
@@ -200,7 +200,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
 
     @Override
-    public Attributes getattr(String path) throws FuseErrorResponse {
+    public Attributes getattr(String path) {
         MemoryNode node = rootDirectory.lookup(path);
         if (node == null)
             throw new FuseErrorResponse.DoesntExist();
@@ -208,7 +208,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
     
     @Override
-    public Attributes setattr(String path, Attributes attr, FlagSet<SetattrValidFlag> valid) throws FuseErrorResponse {
+    public Attributes setattr(String path, Attributes attr, FlagSet<SetattrValidFlag> valid) {
         MemoryNode node = rootDirectory.lookup(path);
         if (node == null)
             throw new FuseErrorResponse.DoesntExist();
@@ -216,7 +216,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
 
     @Override
-    public Attributes mkdir(String path, FlagSet<PosixModeBits> mode) throws FuseErrorResponse {
+    public Attributes mkdir(String path, FlagSet<PosixModeBits> mode) {
         if (rootDirectory.lookup(path) != null) 
             throw new FuseErrorResponse.Exists();
         
@@ -234,12 +234,12 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
     
     @Override
-    protected OpenResponse<String> open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { 
+    protected OpenResponse<String> open(String path, FlagSet<LinuxOpenFlags> flags) { 
         return new OpenResponse<>(path, FlagSet.none());
     }
 
     @Override
-    public void read(String path, long offset, int length, ByteBuffer buf) throws FuseErrorResponse {
+    public void read(String path, long offset, int length, ByteBuffer buf) {
         MemoryNode p = rootDirectory.lookup(path);
         if (p == null)
             throw new FuseErrorResponse.DoesntExist();
@@ -251,7 +251,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
 
     @Override
-    public void write(String path, long offset, int length, ByteBuffer buf) throws FuseErrorResponse {
+    public void write(String path, long offset, int length, ByteBuffer buf) {
         MemoryNode p = rootDirectory.lookup(path);
         if (p == null)
             throw new FuseErrorResponse.DoesntExist();
@@ -263,14 +263,14 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
     
     @Override
-    protected OpenResponse<String> opendir(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { 
+    protected OpenResponse<String> opendir(String path, FlagSet<LinuxOpenFlags> flags) { 
         return new OpenResponse<>
                 (path
                 , FlagSet.of(FileHandleFlag.KEEP_CACHE, FileHandleFlag.CACHE_DIR));
     }
 
     @Override
-    public List<DirectoryEntry> readdir(String path, long offset, boolean includeAttr) throws FuseErrorResponse {
+    public List<DirectoryEntry> readdir(String path, long offset, boolean includeAttr) {
         if (offset >= 1) // TODO support listing continuation
             return List.of();
         

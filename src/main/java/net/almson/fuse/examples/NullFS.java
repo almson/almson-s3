@@ -46,7 +46,7 @@ public class NullFS extends PathFileSystem<String, String> {
     subtype() { return "nullfs"; }
     
       public @Override Attributes
-    getattr(String path) throws FuseErrorResponse {
+    getattr(String path) {
         if (path .equals (""))
             return ROOT_ATTR;
         else
@@ -54,12 +54,12 @@ public class NullFS extends PathFileSystem<String, String> {
     }
     
       public @Override Attributes 
-    setattr(String path, Attributes attr, FlagSet<SetattrValidFlag> valid) throws FuseErrorResponse {
+    setattr(String path, Attributes attr, FlagSet<SetattrValidFlag> valid) {
         return FILE_ATTR;
     }
     
       protected @Override OpenResponse<String> 
-    open(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { 
+    open(String path, FlagSet<LinuxOpenFlags> flags) { 
         return new OpenResponse<>(path, FlagSet.none());
     }
     
@@ -74,7 +74,7 @@ public class NullFS extends PathFileSystem<String, String> {
     }
     
       protected @Override OpenResponse<String> 
-    opendir(String path, FlagSet<LinuxOpenFlags> flags) throws FuseErrorResponse { 
+    opendir(String path, FlagSet<LinuxOpenFlags> flags) { 
         throw new FuseErrorResponse.NotImplemented(); // ok to throw since readdir throws too
     }
 }
