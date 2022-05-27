@@ -1,5 +1,6 @@
 package net.almson.fuse.fs;
 
+import java.time.Instant;
 import jnr.posix.FileStat;
 import lombok.experimental.PackagePrivate;
 import net.almson.fuse.FuseProtocol.Attr;
@@ -38,7 +39,7 @@ public record Attributes (
      * updated if a file is opened with the O_NOATIME flag; see
      * open(2).
      */
-    Time    atime,
+    Instant atime,
     /**
      * Last modification timestamp (mtime).
      * 
@@ -50,7 +51,7 @@ public record Attributes (
      * directory.  The mtime timestamp is not changed for changes
      * in owner, group, hard link count, or mode.
      */
-    Time    mtime,
+    Instant mtime,
     /**
      * Last status change timestamp (ctime).
      * 
@@ -58,7 +59,7 @@ public record Attributes (
      * changed by writing or by setting inode information (i.e.,
      * owner, group, link count, mode, etc.).
      */
-    Time    ctime,
+    Instant ctime,
     /** File type and mode. */
     int     mode,
     /**
@@ -83,9 +84,9 @@ public record Attributes (
     int     flags    
 )
 {
-    @PackagePrivate static Attributes NULL 
+    public static Attributes NULL 
         = new Attributes 
-            (0, Time.ZERO, Time.ZERO, Time.ZERO
+            (0, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
             , 0, 0, 0, 0);
     
     public Attributes(
@@ -93,16 +94,16 @@ public record Attributes (
             int     mode) {
         
         this (0
-            , Time.ZERO, Time.ZERO, Time.ZERO
+            , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
             , mode
             , 0, 0, 0);
     }
     
     public Attributes(Attr attr) {
         this(attr.size()
-            , Time.ofNanos(attr.atime() * 1_000_000_000d + attr.atimensec())
-            , Time.ofNanos(attr.mtime() * 1_000_000_000d + attr.mtimensec())
-            , Time.ofNanos(attr.ctime() * 1_000_000_000d + attr.ctimensec())
+            , Instant.ofEpochSecond(attr.atime(), attr.atimensec())
+            , Instant.ofEpochSecond(attr.mtime(), attr.mtimensec())
+            , Instant.ofEpochSecond(attr.ctime(), attr.ctimensec())
             , attr.mode()
             , attr.uid()
             , attr.gid()
@@ -111,26 +112,26 @@ public record Attributes (
     
     public Attributes(SetattrIn attr) {
         this(attr.size()
-            , Time.ofNanos(attr.atime() * 1_000_000_000d + attr.atimensec())
-            , Time.ofNanos(attr.mtime() * 1_000_000_000d + attr.mtimensec())
-            , Time.ofNanos(attr.ctime() * 1_000_000_000d + attr.ctimensec())
+            , Instant.ofEpochSecond(attr.atime(), attr.atimensec())
+            , Instant.ofEpochSecond(attr.mtime(), attr.mtimensec())
+            , Instant.ofEpochSecond(attr.ctime(), attr.ctimensec())
             , attr.mode()
             , attr.uid()
             , attr.gid()
             , 0);
     }
     
-    Attr toAttr(long ino) {
+    public Attr toAttr(long ino) {
         return new Attr
             (ino
             , size
             , divideRoundingUp(size, BLOCK_SIZE)
-            , atime.toSecondsInt()
-            , mtime.toSecondsInt()
-            , ctime.toSecondsInt()
-            , (int)(atime.toNanos() % 1_000_000_000)
-            , (int)(mtime.toNanos() % 1_000_000_000)
-            , (int)(ctime.toNanos() % 1_000_000_000)
+            , atime.getEpochSecond()
+            , mtime.getEpochSecond()
+            , ctime.getEpochSecond()
+            , atime.getNano()
+            , mtime.getNano()
+            , ctime.getNano()
             , mode
             , (((mode & FileStat.S_IFDIR) != 0) ? 2 : 1)
             , 0, 0

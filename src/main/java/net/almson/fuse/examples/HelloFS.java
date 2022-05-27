@@ -1,6 +1,7 @@
 package net.almson.fuse.examples;
 
 import java.nio.ByteBuffer;
+import java.time.Instant;
 import java.util.List;
 import jnr.posix.FileStat;
 import lombok.extern.slf4j.Slf4j;
@@ -23,13 +24,13 @@ public class HelloFS extends PathFileSystem<String, String> {
     public static final Attributes HELLO_DIR_ATTR
             = new Attributes
                     (0
-                    , Time.ZERO, Time.ZERO, Time.ZERO
+                    , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
                     , FileStat.S_IFDIR | 0755
                     , 0, 0, 0);
     public static final Attributes HELLO_FILE_ATTR
             = new Attributes 
                     (HELLO_STR.getBytes().length
-                    , Time.ZERO, Time.ZERO, Time.ZERO
+                    , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
                     , FileStat.S_IFREG | 0444
                     , 0, 0, 0);
     

@@ -1,6 +1,7 @@
 package net.almson.fuse.examples;
 
 import java.nio.ByteBuffer;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +71,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
         protected Attributes getattr() {
             return new Attributes
                     (0
-                    , Time.ZERO, Time.ZERO, Time.ZERO
+                    , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
                     , FileStat.S_IFDIR | 0777
                     , 0, 0
 //                    , getContext().uid.get()
@@ -127,7 +128,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
         protected Attributes getattr() {
             return new Attributes
                     (contents.limit()
-                    , Time.ZERO, Time.ZERO, Time.ZERO
+                    , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
                     , FileStat.S_IFREG | 0777
                     , 0, 0
 //                    , getContext().uid.get()

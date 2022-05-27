@@ -275,17 +275,11 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         read(handle, request.offset(), request.size(), buffer); 
     }
     
-      public final @Override WriteOut
+      public final @Override void
     write(InHeader requestHeader, WriteIn request, ByteBuffer buf) throws FuseErrorResponse {
         var handle = (TFileHandle) getFileHandle(request.fh());
         
-        var pos = buf.position();
         write (handle, request.offset(), request.size(), buf);
-        var written = buf.position() - pos;
-        
-        return new WriteOut
-            (written
-            , 0);
     }
     
       private EntryOut 

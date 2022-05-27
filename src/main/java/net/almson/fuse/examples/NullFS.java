@@ -1,6 +1,7 @@
 package net.almson.fuse.examples;
 
 import java.nio.ByteBuffer;
+import java.time.Instant;
 import jnr.posix.FileStat;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +25,7 @@ public class NullFS extends PathFileSystem<String, String> {
     static final Attributes ROOT_ATTR 
         = new Attributes
             (0
-            , Time.ZERO, Time.ZERO, Time.ZERO
+            , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
             , FileStat.S_IFDIR | 0777
             , 0, 0
             , 0);
@@ -32,7 +33,7 @@ public class NullFS extends PathFileSystem<String, String> {
     static final Attributes FILE_ATTR 
         = new Attributes
             (Long.MAX_VALUE
-            , Time.ZERO, Time.ZERO, Time.ZERO
+            , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
             , FileStat.S_IFREG | 0644
             , 0, 0
             , 0);

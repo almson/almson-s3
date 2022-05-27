@@ -45,6 +45,12 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
      */
     private long elements = 0L;
 
+    public FlagSet(FlagSet<E> other) {
+        this.elementType = other.elementType;
+        this.universe    = other.universe;
+        this.is64bit     = other.is64bit;
+    }
+
     FlagSet(Class<E> elementType) {
         this.elementType = elementType;
         this.universe    = elementType != null ? getUniverse(elementType) : EMPTY_UNIVERSE;
