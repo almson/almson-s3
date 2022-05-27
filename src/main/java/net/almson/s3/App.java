@@ -1,11 +1,12 @@
 package net.almson.s3;
 
-import java.net.URL;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Objects;
-import jnr.constants.ConstantSet;
-import jnr.constants.PlatformConstants;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FuseServer;
 import net.almson.fuse.FuseException;
@@ -52,7 +53,7 @@ public class App {
 //        }
 //    }
     
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         log.debug("args: {}", Arrays.toString(args));
         
         if (!(args.length == 2 || args.length == 4 && Objects.equals (args[2], "-o"))) {
@@ -69,7 +70,17 @@ public class App {
         try {
 //            var fs = new NullFS();
 //            var fs = new HelloFS();
-            var fs = new MemoryFS();
+//            var fs = new MemoryFS();
+            var cachePath = Path.of("/tmp/almson-s3-" + mountPath.toString().replace('/', '-'));
+            if (Files.exists(cachePath))
+                try (var dirStream = Files.walk(cachePath)) {
+                    dirStream
+                        .map(Path::toFile)
+                        .sorted(Comparator.reverseOrder())
+                        .forEach(File::delete);
+                }
+            Files.createDirectory(cachePath);
+            var fs = new S3FileSystem(bucket, cachePath);
             fuse = new FuseServer (fs, mountPath, opts);
         }
         catch (FuseMountException e) {

@@ -230,12 +230,12 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
                 , new Dirent
                     ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
                     , e.next_off()
-                    , (e.attr().mode() & FileStat.S_IFMT) >> 12
+                    , (e.attr().mode & FileStat.S_IFMT) >> 12
                     , e.name()))
             : new Dirent
                 ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
                 , e.next_off()
-                , (e.attr().mode() & FileStat.S_IFMT) >> 12
+                , (e.attr().mode & FileStat.S_IFMT) >> 12
                 , e.name());
     }
 

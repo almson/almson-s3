@@ -2,18 +2,20 @@ package net.almson.fuse.fs;
 
 import java.time.Instant;
 import jnr.posix.FileStat;
-import lombok.experimental.PackagePrivate;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import net.almson.fuse.FuseProtocol.Attr;
 import net.almson.fuse.FuseProtocol.SetattrIn;
 import static net.almson.fuse.fs.PathFileSystem.BLOCK_SIZE;
 import static net.almson.util.MathUtils.divideRoundingUp;
-import net.almson.util.Time;
 
 /**
  *
  * @author alex
  */
-public record Attributes (
+@AllArgsConstructor @FieldDefaults(makeFinal = true, level = AccessLevel.PUBLIC)
+public class Attributes {
     /**
      * File size.
      * This field gives the size of the file (if it is a regular
@@ -21,7 +23,7 @@ public record Attributes (
      * link is the length of the pathname it contains, without a
      * terminating null byte.
      */
-    long    size,
+    long    size;
     /**
      * Last access timestamp (atime).
      * 
@@ -39,7 +41,7 @@ public record Attributes (
      * updated if a file is opened with the O_NOATIME flag; see
      * open(2).
      */
-    Instant atime,
+    Instant atime;
     /**
      * Last modification timestamp (mtime).
      * 
@@ -51,7 +53,7 @@ public record Attributes (
      * directory.  The mtime timestamp is not changed for changes
      * in owner, group, hard link count, or mode.
      */
-    Instant mtime,
+    Instant mtime;
     /**
      * Last status change timestamp (ctime).
      * 
@@ -59,9 +61,9 @@ public record Attributes (
      * changed by writing or by setting inode information (i.e.,
      * owner, group, link count, mode, etc.).
      */
-    Instant ctime,
+    Instant ctime;
     /** File type and mode. */
-    int     mode,
+    int     mode;
     /**
      * User ID.
      * This field records the user ID of the owner of the file.
@@ -69,7 +71,7 @@ public record Attributes (
      * user ID of the creating process.  The user ID of a file
      * can be changed using chown(2).
      */
-    int     uid,
+    int     uid;
     /**
      * Group ID.
      * The inode records the ID of the group owner of the file.
@@ -80,10 +82,9 @@ public record Attributes (
      * below).  The group ID of a file can be changed using
      * chown(2).
      */
-    int     gid,
-    int     flags    
-)
-{
+    int     gid;
+    int     flags;
+    
     public static Attributes NULL 
         = new Attributes 
             (0, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH

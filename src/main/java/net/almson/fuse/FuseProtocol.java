@@ -1073,13 +1073,14 @@ public final class FuseProtocol {
 
     public record ReleaseIn (
         long    fh,
-        int     flags,
+        FlagSet<LinuxOpenFlags> flags,
         FlagSet<ReleaseFlag> release_flags,
         long    lock_owner
     )
     {
         ReleaseIn(ByteBuffer buf) {
-            this(buf.getLong(), buf.getInt()
+            this(buf.getLong()
+                , FlagSet.of(buf.getInt(), LinuxOpenFlags.class)
                 , FlagSet.of(buf.getInt(), ReleaseFlag.class)
                 , buf.getLong());
             assert buf.remaining() == 0;
