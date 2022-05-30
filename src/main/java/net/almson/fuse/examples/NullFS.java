@@ -12,7 +12,6 @@ import net.almson.fuse.FuseProtocol.SetattrValidFlag;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.fs.Attributes;
 import net.almson.fuse.fs.OpenResponse;
-import net.almson.util.Time;
 
 /**
  *
@@ -64,12 +63,12 @@ public class NullFS extends PathFileSystem<String, String> {
     }
     
       public @Override void
-    read(String path, long offset, int length, ByteBuffer buf) {
-        buf.position(buf.position() + length);
+    read(String path, long offset, ByteBuffer buf) {
+        buf.position(buf.limit());
     }
     
       public @Override void
-    write(String path, long offset, int length, ByteBuffer buf) {
+    write(String path, long offset, ByteBuffer buf) {
         buf.position(buf.limit());
     }
     

@@ -11,8 +11,7 @@ import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.fs.Attributes;
 import net.almson.fuse.fs.PathFileSystem;
 import net.almson.fuse.fs.OpenResponse;
-import net.almson.fuse.fs.DirectoryEntry;
-import net.almson.util.Time;
+import net.almson.fuse.fs.PathDirectoryEntry;
 
 /**
  */
@@ -57,14 +56,14 @@ public class HelloFS extends PathFileSystem<String, String> {
         return new OpenResponse<>(path, FlagSet.none());
     }
 
-      public @Override List<DirectoryEntry>
+      public @Override List<PathDirectoryEntry>
     readdir(String path, long offset, boolean includeAttr) {
         if (offset == 1)
             return List.of();
         
         return switch (path) {
             case "" ->
-                List.of (new DirectoryEntry (HELLO_PATH, 1, HELLO_FILE_ATTR));
+                List.of (new PathDirectoryEntry (HELLO_PATH, 1, HELLO_FILE_ATTR));
             default ->
                 throw new FuseErrorResponse.DoesntExist();
         };
@@ -82,11 +81,12 @@ public class HelloFS extends PathFileSystem<String, String> {
     }
 
       public @Override void
-    read(String path, long offset, int length, ByteBuffer buf) {
+    read(String path, long offset, ByteBuffer buf) {
         switch (path) {
             case HELLO_PATH -> {
                 byte[] bytes = HELLO_STR.getBytes();
                 int size = bytes.length;
+                int length = buf.remaining();
                 if (offset < size) {
                     if (offset + length > size) {
                         length = (int)(size - offset);

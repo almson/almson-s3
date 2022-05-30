@@ -1,10 +1,12 @@
 package net.almson.fuse.fs;
 
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicLong;
 import jnr.posix.FileStat;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.PackagePrivate;
 import net.almson.fuse.FuseProtocol.Attr;
 import net.almson.fuse.FuseProtocol.SetattrIn;
 import static net.almson.fuse.fs.PathFileSystem.BLOCK_SIZE;
@@ -14,7 +16,7 @@ import static net.almson.util.MathUtils.divideRoundingUp;
  *
  * @author alex
  */
-@AllArgsConstructor @FieldDefaults(makeFinal = true, level = AccessLevel.PUBLIC)
+@AllArgsConstructor @FieldDefaults(level = AccessLevel.PUBLIC)
 public class Attributes {
     /**
      * File size.
@@ -23,7 +25,7 @@ public class Attributes {
      * link is the length of the pathname it contains, without a
      * terminating null byte.
      */
-    long    size;
+    AtomicLong    size;
     /**
      * Last access timestamp (atime).
      * 
@@ -85,23 +87,27 @@ public class Attributes {
     int     gid;
     int     flags;
     
-    public static Attributes NULL 
+    @PackagePrivate static Attributes NULL 
         = new Attributes 
-            (0, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
+            (new AtomicLong(), Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
             , 0, 0, 0, 0);
     
-    public Attributes(
-            /** File type and mode. */
-            int     mode) {
-        
-        this (0
-            , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
-            , mode
-            , 0, 0, 0);
+//    public Attributes(
+//            /** File type and mode. */
+//            int     mode) {
+//        
+//        this (new AtomicLong()
+//            , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
+//            , mode
+//            , 0, 0, 0);
+//    }
+    
+    public Attributes(long size, Instant atime, Instant mtime, Instant ctime, int mode, int uid, int gid, int flags) {
+        this(new AtomicLong(size), atime, mtime, ctime, mode, uid, gid, flags);
     }
     
     public Attributes(Attr attr) {
-        this(attr.size()
+        this(new AtomicLong(attr.size())
             , Instant.ofEpochSecond(attr.atime(), attr.atimensec())
             , Instant.ofEpochSecond(attr.mtime(), attr.mtimensec())
             , Instant.ofEpochSecond(attr.ctime(), attr.ctimensec())
@@ -112,7 +118,7 @@ public class Attributes {
     }
     
     public Attributes(SetattrIn attr) {
-        this(attr.size()
+        this(new AtomicLong(attr.size())
             , Instant.ofEpochSecond(attr.atime(), attr.atimensec())
             , Instant.ofEpochSecond(attr.mtime(), attr.mtimensec())
             , Instant.ofEpochSecond(attr.ctime(), attr.ctimensec())
@@ -125,8 +131,8 @@ public class Attributes {
     public Attr toAttr(long ino) {
         return new Attr
             (ino
-            , size
-            , divideRoundingUp(size, BLOCK_SIZE)
+            , size.get()
+            , divideRoundingUp(size.get(), BLOCK_SIZE)
             , atime.getEpochSecond()
             , mtime.getEpochSecond()
             , ctime.getEpochSecond()
@@ -140,4 +146,4 @@ public class Attributes {
             , BLOCK_SIZE
             , flags);
     }
-};
+}

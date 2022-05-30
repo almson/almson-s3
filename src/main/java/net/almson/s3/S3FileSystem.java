@@ -9,26 +9,27 @@ import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.ReentrantLock;
 import jnr.posix.FileStat;
-import lombok.AllArgsConstructor;
-import lombok.Cleanup;
+import lombok.Value;
+import lombok.experimental.NonFinal;
+import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseErrorResponse;
 import net.almson.fuse.FuseProtocol;
-import net.almson.fuse.FuseProtocol.*;
 import net.almson.fuse.LinuxOpenFlags;
-import net.almson.fuse.RawFileSystem;
-import net.almson.fuse.fs.DirectoryEntry;
-import static net.almson.util.LoopUtils.range;
-import net.almson.util.Time;
-import org.checkerframework.checker.nullness.qual.Nullable;
+import net.almson.fuse.PosixModeBits;
+import net.almson.fuse.fs.Attributes;
+import net.almson.fuse.fs.NodeCreateResponse;
+import net.almson.fuse.fs.NodeDirectoryEntry;
+import net.almson.fuse.fs.NodeFileSystem;
+import net.almson.fuse.fs.OpenResponse;
+import net.almson.s3.S3FileSystem.S3DirectoryHandle;
+import net.almson.s3.S3FileSystem.S3DirectoryNode;
+import net.almson.s3.S3FileSystem.S3FileNode;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -39,12 +40,65 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
- * A simple yet highly awesome S3 filesystem.
- * 
+ *
  * @author alex
  */
-@lombok.extern.slf4j.Slf4j
-public class S3FileSystem implements RawFileSystem {
+@Slf4j
+public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, FileChannel, S3DirectoryHandle> {
+    
+    static final int DEFAULT_UID = 0;
+    static final int DEFAULT_GID = 0;
+    final int DEFAULT_FILE_MODE = 0666;
+    final int DEFAULT_FILE_FLAGS = 0;
+    static final int DEFAULT_DIR_MODE = 0777;
+    static final int DEFAULT_DIR_FLAGS = 0;
+    
+    
+    protected static @Value class S3DirectoryHandle {
+        @NonFinal volatile String nextContinuationToken;
+    }
+    
+    protected static @Value class S3DirectoryNode extends DirectoryNode {
+        S3DirectoryNode(long id, String path, Attributes attr) {
+            super(id, getLastComponent(path), path, attr);
+//            this.fullPath = fullPath;
+        }
+        
+//        public String fullPath;
+    }
+    
+    protected static @Value class S3FileNode extends FileNode {
+        S3FileNode(long id, String path, Path cachePath, Attributes attr) {
+            super(id, getLastComponent(path), path, attr);
+//            this.fullPath = fullPath;
+            this.cachePath = cachePath;
+            this.etag = null;
+            this.version = null;
+        }
+        
+        S3FileNode(long id, String path, Path cachePath, String etag, String version, Attributes attr) {
+            super(id, getLastComponent(path), path, attr);
+//            this.fullPath = fullPath;
+            this.cachePath = cachePath;
+            this.etag = etag;
+            this.version = version;
+        }
+        
+//        public String fullPath;
+        public Path cachePath;
+        public @NonFinal String etag;
+        public @NonFinal String version;
+    }
+    
+    static final DirectoryNode ROOT_NODE 
+        = new S3DirectoryNode(FuseProtocol.ROOT_NODEID, ""
+            , new Attributes
+                (0
+                , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
+                , DEFAULT_DIR_MODE | FileStat.S_IFDIR
+                , DEFAULT_UID, DEFAULT_GID
+                , DEFAULT_DIR_FLAGS));
+    
     
     public S3FileSystem(String bucket, Path cache) {
         this(bucket, cache
@@ -69,66 +123,6 @@ public class S3FileSystem implements RawFileSystem {
     final Path cache;
     final S3Client client;
     
-//    final Time ENTRY_TIMEOUT = Time.ZERO;
-    final Time ENTRY_TIMEOUT = Time.ofMillis(10);
-    final Time ATTR_TIMEOUT = Time.MAX;
-    final Time NOTFOUND_TIMEOUT = Time.ofSeconds(1);
-//    final boolean useCacheControl
-    final EntryOut ENTRY_NOT_FOUND
-        = new EntryOut
-            (FuseProtocol.UNKNOWN_NODEID
-            , 0
-            , NOTFOUND_TIMEOUT.toSecondsInt()
-            , NOTFOUND_TIMEOUT.toSecondsInt()
-            , (int)(NOTFOUND_TIMEOUT.toNanos() % 1_000_000_000)
-            , (int)(NOTFOUND_TIMEOUT.toNanos() % 1_000_000_000)
-            , Attributes.NULL.toAttr(0));
-    
-    static final int BLOCK_SIZE = 4096;
-    static final FlagSet<InitFlag> SUPPORTED_FLAGS
-        = FlagSet.of
-            (InitFlag.BIG_WRITES
-            , InitFlag.MAX_PAGES
-            , InitFlag.DO_READDIRPLUS);  // no InitFlag.READDIRPLUS_AUTO
-    
-    @AllArgsConstructor
-    static class Inode {
-        /** Declared for use with lombok.Cleanup. */
-        void close() {
-            lock.unlock();
-        }
-        
-        final long id;
-        final String path;
-        final boolean isDirectory;
-        final Path cachePath;
-        String etag;
-        String version;
-        Attributes attr;
-        final ReentrantLock lock;
-        final AtomicLong nlookup;
-    }
-    
-    final AtomicLong nodeIdGenerator = new AtomicLong(1);
-    final Map<String, Inode> pathToNode = new ConcurrentHashMap<>();
-    final Map<Long, Inode> nodeIdToNode = new ConcurrentHashMap<>();
-    static final String ROOT_PATH = "";
-    static final Inode ROOT_NODE = newDirectoryNode(FuseProtocol.ROOT_NODEID, ROOT_PATH);
-    static final Inode UNKNOWN_NODE = newDirectoryNode(FuseProtocol.ROOT_NODEID, null);
-    {
-        pathToNode.put(ROOT_PATH, ROOT_NODE);
-        nodeIdToNode.put(FuseProtocol.ROOT_NODEID, ROOT_NODE);
-        pathToNode.put(".", UNKNOWN_NODE);
-        pathToNode.put("..", UNKNOWN_NODE);
-    }
-    final Set<Long> inactiveNodeids = ConcurrentHashMap.newKeySet();
-    final Set<Long> deletedNodeids = ConcurrentHashMap.newKeySet();
-    
-    final AtomicLong fileHandleIdGenerator = new AtomicLong();
-    final Map<Long, FileChannel> idToFileChannel = new ConcurrentHashMap<>();
-    
-    final Map<Long, List<DirectoryEntry>> readdirRemainders = new ConcurrentHashMap<>();
-    
 
       public @Override String 
     name() {
@@ -140,33 +134,19 @@ public class S3FileSystem implements RawFileSystem {
         return "almson-s3";
     }
     
-      public @Override InitOut
-    init(InHeader requestHeader, InitIn request, int pageSize, short maxPages) {
-        log.debug("FYI: libfuse default init flags: " + FlagSet.of(0x0040f039, FuseProtocol.InitFlag.class));
-        var bufferSize = pageSize * maxPages;
-        return new InitOut
-            (FuseProtocol.VERSION, FuseProtocol.MINOR_VERSION
-            , (1<<23)
-            , SUPPORTED_FLAGS
-            , (short)0
-            , (short)0
-            , bufferSize
-            , 0
-            , maxPages
-            , (short)0);
+      protected @Override DirectoryNode
+    rootNode() {
+        return ROOT_NODE;
     }
     
-      public @Override EntryOut
-    lookup(InHeader requestHeader, LookupIn request) {
-        String path = getPath(requestHeader.nodeid(), request.filename());
-        @Cleanup var node = lookupAndLockNode(path);
-        
-        var r = headObject(path, node != null ? node.etag : null);
+      public @Override Node
+    lookup(String path, Node existingNode) {
+        var r = headObject(path, existingNode instanceof S3FileNode ? ((S3FileNode)existingNode).etag : null);
         
         if (r.obj != null) {
             // object is new or has changed (new etag)
-            if (node != null) {
-                if (node.isDirectory)
+            if (existingNode != null) {
+                if (existingNode instanceof DirectoryNode)
                     // node changed from directory to file.
                     // we'll just do nothing with the old node and create a new one.
                     ;
@@ -174,18 +154,30 @@ public class S3FileSystem implements RawFileSystem {
                     // file contents has changed. 
                     // old nodeid is still valid for reads/writes until it's forgotten.
                     // we'll add it to stale list so the node will be deleted from the cache.
-                    deletedNodeids.add(node.id);
+                    deletedNodeids.add(existingNode.id);
             }
-            var newNode = createFileInode(path, r.obj);
-            return toEntryOut(newNode);
+            var newNode = lookupOrCreateNode(path, id 
+                -> new S3FileNode
+                    (id, path, cache.resolve(Long.toString(id))
+                    , r.obj.eTag(), r.obj.versionId()
+                    , new Attributes
+                        (r.obj.contentLength()
+                        , r.obj.lastModified()
+                        , r.obj.lastModified()
+                        , r.obj.lastModified()
+                        , FileStat.S_IFREG | DEFAULT_FILE_MODE
+                        , DEFAULT_UID
+                        , DEFAULT_GID
+                        , DEFAULT_FILE_FLAGS)));
+            return newNode;
         }
         else if (r.error == null)
             throw new AssertionError("Both result and error are null");
         else if (r.error.statusCode() == 304) {
             // not changed
-            assert node != null;
-            node.nlookup.incrementAndGet();
-            return toEntryOut(node);
+            assert existingNode != null;
+            existingNode.incrementNLookup();
+            return existingNode;
         }
         else if (r.error.statusCode() == 404)
             ; // not a file but might be a directory, continue
@@ -198,22 +190,42 @@ public class S3FileSystem implements RawFileSystem {
         var dr = headDirectory(path);
         
         if (dr.found) {
-            if (node != null) {
-                node.nlookup.incrementAndGet();
-                return toEntryOut(node);
+            if (existingNode != null) {
+                existingNode.incrementNLookup();
+                return existingNode;
             }
             else {
                 // directory is new
-                Inode newNode = createDirectoryInode(path);
-                return toEntryOut(newNode);
+                var newNode = lookupOrCreateNode(path, id 
+                    -> new S3DirectoryNode
+                        (id, path
+                        , new Attributes
+                            (0
+                            , Instant.EPOCH
+                            , Instant.EPOCH
+                            , Instant.EPOCH
+                            , FileStat.S_IFDIR | DEFAULT_DIR_MODE
+                            , DEFAULT_UID
+                            , DEFAULT_GID
+                            , DEFAULT_DIR_FLAGS)));
+                return newNode;
             }
         }
         else if (dr.error == null) {
-            // node doesn't exist
-            if (node != null)
-                // node will be deleted when it's forgotten
-                deletedNodeids.add(node.id);
-            throw new FuseErrorResponse.DoesntExist();
+            if (existingNode != null)
+                if (existingNode instanceof DirectoryNode) {
+                    // directories never "exist" on S3, only in local memory
+                    existingNode.incrementNLookup();
+                    return existingNode;
+                }
+                else {
+                    // file has been deleted
+                    // node will be deleted when it's forgotten
+                    deletedNodeids.add(existingNode.id);
+                    throw new FuseErrorResponse.DoesntExist();
+                }
+            else
+                throw new FuseErrorResponse.DoesntExist();
         }
         else {
             log.error("S3 Error", r.error);
@@ -221,100 +233,66 @@ public class S3FileSystem implements RawFileSystem {
         }
     }
     
-      public @Override void 
-    forget(InHeader requestHeader, ForgetIn request) {
-        var nodeid = requestHeader.nodeid();
-        var nlookup = request.nlookup();
-        forgetImpl(nodeid, nlookup);
-    }
-    
-      public @Override void
-    batchforget(InHeader requestHeader, BatchForgetIn request) {
-        for (int i : range (request.count())) {
-            var nodeid = request.data()[i*2 + 0];
-            var nlookup = request.data()[i*2 + 1];
-            forgetImpl(nodeid, nlookup);
-        }
-    }
-    
-      void
-    forgetImpl(long nodeid, long nlookup) {
-        @Cleanup final var node = getAndLockNode(nodeid);
-        var nlookupRemaining = node.nlookup.addAndGet(-nlookup);
-        if (nlookupRemaining == 0) {
-            log.debug("Deleting nodeid {}", nodeid);
-            try {
-                if (deletedNodeids.contains(node.id)) {
-                    deletedNodeids.remove(node.id);
-                    if (Files.exists(node.cachePath))
-                        Files.delete(node.cachePath);
-                }
-                else {
-                    // we'll implement a cache, but for now just delete
-                    if (Files.exists(node.cachePath))
-                        Files.delete(node.cachePath);
-                }
+      protected @Override void
+    forget(Node _node) {
+        if (!(_node instanceof S3FileNode node))
+            throw new AssertionError("Not a file node");
+        log.debug("Deleting nodeid {}", node.id);
+        try {
+            if (deletedNodeids.contains(node.id)) {
+                deletedNodeids.remove(node.id);
+                if (Files.exists(node.cachePath))
+                    Files.delete(node.cachePath);
             }
-            catch (IOException e) {
-                log.error("Error deleting " + node.cachePath, e);
-                throw new FuseErrorResponse.IO();
-            }
-            finally {
-                pathToNode.remove(node.path);
-                nodeIdToNode.remove(node.id);
+            else {
+                // we'll implement a cache, but for now just delete
+                if (Files.exists(node.cachePath))
+                    Files.delete(node.cachePath);
             }
         }
-    }
-    
-      public final @Override AttrOut
-    getattr(InHeader requestHeader, GetattrIn request) {
-        long nodeid = requestHeader.nodeid();
-        var node = getNode(nodeid);
-        
-        return toAttrOut(node);
-    }
-    
-      public final @Override AttrOut
-    setattr(InHeader requestHeader, SetattrIn request) {
-        long nodeid = requestHeader.nodeid();
-        var node = getNode(nodeid);
-        
-        for (var field : request.valid())
-            switch (field) {
-                case SIZE -> {
-                    var oldSize = node.attr.size.getAndSet(request.size());
-                    if (oldSize > request.size())
-                        // Apparently FUSE (or cat?) uses this to truncate
-                        // We can't just ignore this, right? Or do we wait for flush?
-                        // Doesn't need to be atomic (it's a race anyway)
-                        wrapIOE("truncating " + node.cachePath, () -> {
-                            try (var fc = FileChannel.open(node.cachePath, StandardOpenOption.WRITE)) {
-                                fc.truncate(request.size());
-                            }
-                        });
-                }
-                case LOCKOWNER -> { }  // do nothing
-                default -> log.warn("Unsupported set attribute " + field);
-            }
-        
-        return toAttrOut(node);
+        catch (IOException e) {
+            log.error("Error deleting " + node.cachePath, e);
+            throw new FuseErrorResponse.IO();
+        }
+        finally {
+            pathToNode.remove(node.fullPath);
+            nodeIdToNode.remove(node.id);
+        }
     }
 
-      public @Override OpenOut 
-    open(InHeader requestHeader, OpenIn request) {
-        @Cleanup final var node = getAndLockNode(requestHeader.nodeid());
+      public final @Override NodeCreateResponse<S3FileNode, FileChannel>
+    create(S3DirectoryNode parentNode, String name, FlagSet<PosixModeBits> mode) {
+        String path = getPath(parentNode, name);
         
+        var node = lookupOrCreateNode(path, id 
+            -> new S3FileNode
+                (id, path, cache.resolve(Long.toString(id))
+                , new Attributes
+                    (0
+                    , Instant.now()
+                    , Instant.now()
+                    , Instant.now()
+                    , FileStat.S_IFREG | DEFAULT_FILE_MODE
+                    , DEFAULT_UID
+                    , DEFAULT_GID
+                    , DEFAULT_FILE_FLAGS)));
+        
+        return new NodeCreateResponse<> (node);
+    }
+
+      protected @Override OpenResponse<FileChannel>
+    open(S3FileNode node, FlagSet<LinuxOpenFlags> flags) {
         if (!Files.exists(node.cachePath)) {
-            if (request.flags().contains(LinuxOpenFlags.O_WRONLY))
-                wrapIOE("creating " + node.cachePath, () 
-                    -> Files.createFile(node.cachePath));
+            if (flags.contains(LinuxOpenFlags.O_WRONLY))
+                wrapIOE("creating " + node.cachePath
+                    , () -> Files.createFile(node.cachePath));
             else {
                 var e = download(node);
                 if (e != null) {
                     if (e.statusCode() == 304)
                         throw new FuseErrorResponse.DoesntExist();
                     else {
-                        log.error("S3 error when downloading " + node.path + " to " + node.cachePath, e);
+                        log.error("S3 error when downloading " + node.fullPath + " to " + node.cachePath, e);
                         throw new FuseErrorResponse.IO();
                     }
                 }
@@ -322,7 +300,7 @@ public class S3FileSystem implements RawFileSystem {
         }
         
         var openOptions = new HashSet<OpenOption>();
-        for (var openFlag : request.flags())
+        for (var openFlag : flags)
             switch (openFlag) {
                 case O_WRONLY -> openOptions.add(StandardOpenOption.WRITE);
                 case O_RDWR -> { 
@@ -342,62 +320,26 @@ public class S3FileSystem implements RawFileSystem {
                     log.warn("Unsupported open option " + openFlag);
             }
                 
-        FileChannel fc = wrapIOE("opening " + node.cachePath, () 
+        FileChannel fc = wrapIOE("opening " + node.cachePath, ()
             -> FileChannel.open(node.cachePath, openOptions));
         
-        long fh = createFileChannelId(fc);
-        
-        var handleFlags = FlagSet.of(FileHandleFlag.KEEP_CACHE); // objects cannot be remotely modified (only swapped)
-        if (request.flags().contains(LinuxOpenFlags.O_DIRECT))
-            handleFlags.add(FileHandleFlag.DIRECT_IO);
+        // cache is always valid because objects cannot be modified remotely (only replaced)
+        var handleFlags = FlagSet.of(FuseProtocol.FileHandleFlag.KEEP_CACHE);
+        if (flags.contains(LinuxOpenFlags.O_DIRECT))
+            handleFlags.add(FuseProtocol.FileHandleFlag.DIRECT_IO);
 //        handleFlags.add(FileHandleFlag.NOFLUSH); // Do I need this?
         
-        return new OpenOut (fh, handleFlags, 0);
+        return new OpenResponse (fc, handleFlags);
     }
     
-      public final @Override void 
-    read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) {
-        var node = getNode(requestHeader.nodeid());
-        var fc = getFileChannel(request.fh());
-
-        assert request.size() == buffer.remaining();
-        wrapIOE("writing " + node.cachePath, () 
-            -> fc.read(buffer, request.offset()));
-    }
-    
-      public final @Override void
-    write(InHeader requestHeader, WriteIn request, ByteBuffer buffer) {
-        var node = getNode(requestHeader.nodeid());
-        var fc = getFileChannel(request.fh());
-        
-        assert request.size() == buffer.remaining();
-        wrapIOE("writing " + node.cachePath, () 
-            -> fc.write(buffer, request.offset()));
-        
-        // Update attr.size
-        // If there are concurrent writes, we want to take the max.
-        // If there are concurrent truncates, it's a race anyway
-        var writeEnd = request.offset() + request.size();
-        node.attr.size.updateAndGet(v -> Math.max (v, writeEnd));
-    }
-    
-      public final @Override void
-    flush(InHeader requestHeader, FlushIn request) {
-        ;  // Pretend to flush?
-    }
-    
-      public final @Override void
-    release(InHeader requestHeader, ReleaseIn request) {
-        // Lock the node to prevent inconsistent lookups
-        @Cleanup final var node = getAndLockNode(requestHeader.nodeid());
-        var fc = releaseFileChannel(request.fh());
-        
-        if (request.flags().contains(LinuxOpenFlags.O_WRONLY)
-                || request.flags().contains(LinuxOpenFlags.O_RDWR)) {
+      protected @Override void
+    release(S3FileNode node, FileChannel fc, FlagSet<LinuxOpenFlags> flags) {
+        if (flags.contains(LinuxOpenFlags.O_WRONLY)
+                || flags.contains(LinuxOpenFlags.O_RDWR)) {
             // assume dirty
             var error = upload(node);
             if (error != null) {
-                log.error("Error uploading " + node.path, error);
+                log.error("Error uploading " + node.fullPath, error);
                 throw new FuseErrorResponse.IO();
             }
         }
@@ -406,304 +348,218 @@ public class S3FileSystem implements RawFileSystem {
             -> fc.close());
     }
     
-//      public final @Override EntryOut
-//    mkdir(InHeader requestHeader, MkdirIn request) {
-//        String path = getPath(requestHeader.nodeid(), request.dirname());
-//        
-//        Attributes attr = mkdir(path, FlagSet.of(request.mode(), PosixModeBits.class));
-//        long nodeid = lookupNodeId(path);
-//        
-//        return toEntryOut(nodeid, attr);
-//    }
-//    
-//      public final @Override OpenOut
-//    opendir(InHeader requestHeader, OpenIn request) {
-//        String path = getPath(requestHeader.nodeid());
-//        
-//        OpenResponse<TDirHandle> r = opendir(path, request.flags());
-//        long fh = createFileHandleId(r.fileHandle());
-//        
-//        return new OpenOut(fh, r.flags(), 0);
-//    }
-//    
-//      public final @Override void 
-//    releasedir(InHeader requestHeader, ReleaseIn request) {
-//        long fh = request.fh();
-//        var handle = (TDirHandle) getFileHandle(fh);
-//        
-//        try {
-//            releasedir(handle);
-//        }
-//        finally {
-//            releaseFileHandle(fh);
-//
-//            if (readdirRemainders.containsKey(fh))
-//                readdirRemainders.remove(fh);
-//        }
-//    }
-//    
-//      public final @Override void
-//    readdir(InHeader requestHeader, ReadIn request, ByteBuffer out) {
-//        readdirImpl(requestHeader, request, out, false);
-//    }
-//    
-//      public final @Override void
-//    readdirplus(InHeader requestHeader, ReadIn request, ByteBuffer out) {
-//        readdirImpl(requestHeader, request, out, true);
-//    }
-//    
-//      void
-//    readdirImpl(InHeader requestHeader, ReadIn request, ByteBuffer out, boolean includeAttr) {
-//        long nodeid = requestHeader.nodeid();
-//        long fh = request.fh();
-//        var handle = (TDirHandle) getFileHandle(fh);
-//        
-//        if (readdirRemainders.containsKey(fh)) {
-//            var remainder = readdirFill(out, readdirRemainders.get(fh), nodeid, includeAttr);
-//            if (remainder != null)
-//                readdirRemainders.put(fh, remainder);
-//            else
-//                readdirRemainders.remove(fh);
-//        }
-//        
-//        List<DirectoryEntry> entries = new ArrayList<>();
-//        if (request.offset() == 0) {
-//            entries.add(new DirectoryEntry (".", Long.MAX_VALUE, Attributes.NULL));
-//            entries.add(new DirectoryEntry ("..", Long.MAX_VALUE, Attributes.NULL));
-//        }
-//        entries.addAll (readdir(handle, request.offset(), includeAttr));
-//        
-//        var remainder = readdirFill(out, entries, nodeid, includeAttr);
-//        if (remainder != null)
-//            readdirRemainders.put(fh, remainder);
-//        
-////        throw new NotImplementedException("Should we adopt libfuse convention of offset=0 signaling complete listing?");
-//    }
-//    
-//      List<DirectoryEntry>
-//    readdirFill(ByteBuffer buf, List<DirectoryEntry> listing, long parentNodeid, boolean includeAttr) {
-//        if (listing.isEmpty())
-//            return null;
-//        
-//        var written = 0;
-//        for (var entry : listing) {
-//            var dirent = toDirent(entry, parentNodeid, includeAttr);
-//            if (dirent.responseSize() <= buf.remaining()) {
-//                dirent.write(buf);
-//                written++;
-//            }
-//            else
-//                break;
-//        }
-//
-//        if (written == listing.size())
-//            return null;
-//
-//        return listing.subList(written, listing.size());
-//    }
-//    
-//      GenericDirent
-//    toDirent(DirectoryEntry e, long parentNodeid, boolean includeAttr) {
-//        var childPath = getPath(parentNodeid, e.name());
-//        var childNodeid = lookupNodeId(childPath);
-//        return includeAttr
-//            ? new DirentPlus
-//                (toEntryOut(childNodeid, e.attr())
-//                , new Dirent
-//                    ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
-//                    , e.next_off()
-//                    , (e.attr().mode() & FileStat.S_IFMT) >> 12
-//                    , e.name()))
-//            : new Dirent
-//                ((childNodeid != FuseProtocol.UNKNOWN_NODEID ? childNodeid : -1)
-//                , e.next_off()
-//                , (e.attr().mode() & FileStat.S_IFMT) >> 12
-//                , e.name());
-//    }
-//
-//      public final @Override CreateOut 
-//    create(InHeader requestHeader, CreateIn request) {
-//        String path = getPath(requestHeader.nodeid(), request.filename());
-//        
-//        CreateResponse<TFileHandle> r = create(path, request.flags(), request.mode());
-//        long nodeid = lookupNodeId(path);
-//        long fh = createFileHandleId(r.fileHandle());
-//        
-//        return new CreateOut
-//            (toEntryOut(nodeid, r.attr())
-//            , new OpenOut
-//                (fh
-//                , r.fileHandleFlags()
-//                , 0));
-//    }
-    
-      EntryOut 
-    toEntryOut(Inode node) {
-        return new EntryOut
-            (node.id
-            , 0
-            , ENTRY_TIMEOUT.toNanos() / 1_000_000_000
-            , ATTR_TIMEOUT.toNanos() / 1_000_000_000
-            , (int)(ENTRY_TIMEOUT.toNanos() % 1_000_000_000)
-            , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
-            , node.attr.toAttr(node.id));
+      protected @Override void 
+    read(S3FileNode node, FileChannel fc, long offset, ByteBuffer buffer) {
+        wrapIOE("writing " + node.cachePath, () 
+            -> fc.read(buffer, offset));
     }
     
-      AttrOut
-    toAttrOut(Inode node) {
-        return new AttrOut
-            (ATTR_TIMEOUT.toNanos() / 1_000_000_000
-            , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
-            , 0
-            , node.attr.toAttr(node.id));
+      protected @Override void
+    write(S3FileNode node, FileChannel fc, long offset, ByteBuffer buffer) {
+        wrapIOE("writing " + node.cachePath, () 
+            -> fc.write(buffer, offset));
     }
     
-      String
-    getPath(long parentNodeId, String filename) {
-        var parentNode = nodeIdToNode.get(parentNodeId);
-        if (parentNode == null)
-            throw new AssertionError("Parent inode " + parentNodeId + " not in cache.");
+      protected @Override void
+    truncate(S3FileNode node, long size) {
+        wrapIOE("truncating " + node.cachePath, () -> {
+            try (var fc = FileChannel.open(node.cachePath, StandardOpenOption.WRITE)) {
+                fc.truncate(size);
+            }
+        });
+    }
+    
+      protected @Override void
+    flush(S3FileNode node, FileChannel fc) {
+        ;  // Pretend to flush?
+    }
+    
+    
+      protected S3DirectoryNode
+    mkdir(S3DirectoryNode parentNode, String name, FlagSet<LinuxOpenFlags> flags) {
+        String path = getPath(parentNode, name);
+        return (S3DirectoryNode) lookupOrCreateNode(path
+                , id -> new S3DirectoryNode
+                        (id, path
+                        , new Attributes
+                            (0
+                            , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
+                            , FileStat.S_IFDIR | DEFAULT_DIR_MODE
+                            , DEFAULT_UID, DEFAULT_GID
+                            , DEFAULT_DIR_FLAGS)));
+    }
+    
+      protected @Override OpenResponse<S3DirectoryHandle>
+    opendir(S3DirectoryNode node, FlagSet<LinuxOpenFlags> flags) {
+        var fileHandleFlags = FlagSet.<FuseProtocol.FileHandleFlag>none();
+//        var fileHandleFlags = FlagSet.of(FileHandleFlag.KEEP_CACHE, FileHandleFlag.CACHE_DIR);
+        return new OpenResponse<>(new S3DirectoryHandle(null), fileHandleFlags);
+    }
+    
+      protected @Override List<NodeDirectoryEntry>
+    readdir(S3DirectoryNode node, S3DirectoryHandle handle, long offset, boolean includeAttr) {
+        if (offset >= 1)
+            return List.of();
         
-        return parentNode.path + (parentNodeId != FuseProtocol.ROOT_NODEID ? "/" : "") + filename;
+        try {
+            var req = ListObjectsV2Request.builder()
+                .bucket(bucket)
+                .prefix(node.fullPath)
+                .delimiter("/")
+                .continuationToken(handle.nextContinuationToken);
+            
+            var res = client.listObjectsV2(req.build());
+            
+            handle.nextContinuationToken = res.nextContinuationToken();
+            
+            var listing = new ArrayList<NodeDirectoryEntry>(res.commonPrefixes().size() + res.contents().size());
+            
+            for (var dir : res.commonPrefixes()) {
+                var path = dir.prefix();
+                var childNode = lookupOrCreateNode(path
+                    , (id) -> new S3DirectoryNode
+                        (id, path
+                        , new Attributes
+                            (0
+                            , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
+                            , FileStat.S_IFDIR | DEFAULT_DIR_MODE
+                            , DEFAULT_UID, DEFAULT_GID
+                            , DEFAULT_DIR_FLAGS)));
+                
+                listing.add (new NodeDirectoryEntry (childNode, res.isTruncated() ? 0 : 1));
+            }
+            
+            for (var file : res.contents()) {
+                var path = file.key();
+                var childNode = lookupOrCreateNode(path
+                    , (id) -> new S3FileNode
+                        (id, path, cache.resolve(Long.toString(id))
+                        , file.eTag(), null // why can't I get the version?!
+                        , new Attributes
+                            (file.size()
+                            , file.lastModified(), file.lastModified(), file.lastModified()
+                            , FileStat.S_IFREG | DEFAULT_FILE_MODE
+                            , DEFAULT_UID, DEFAULT_GID
+                            , DEFAULT_DIR_FLAGS)));
+                
+                listing.add (new NodeDirectoryEntry (childNode, res.isTruncated() ? 0 : 1));
+            }
+            
+            return listing;
+        }
+        catch (S3Exception|SdkClientException e) {
+            log.error("S3 listing failed", e);
+            throw new FuseErrorResponse.IO();
+        }
     }
     
-//      Inode
-//    lookupNode(String path) {
-//        var node = pathToInode.get(path);
-//        if (node == null)
-//            return null;
-//        node.nlookup.incrementAndGet();
-//        return node;
+    
+    record HeadObjectResult(HeadObjectResponse obj, S3Exception error) {}
+    record HeadDirectoryResult(boolean found, S3Exception error) {}
+    
+      HeadObjectResult
+    headObject(String path, String etag) {
+        try {
+            var req = HeadObjectRequest.builder()
+                .bucket(bucket)
+                .key(path)
+                .ifNoneMatch(etag);
+            var obj = client.headObject(req.build());
+            return new HeadObjectResult(obj, null);
+        }
+        catch (S3Exception e) {
+            return new HeadObjectResult(null, e);
+        }
+        catch (SdkClientException e) {
+            log.error("S3 Client exception", e);
+            throw new FuseErrorResponse.IO();
+        }
+    }
+    
+      HeadDirectoryResult
+    headDirectory(String path) {
+        try {
+            var req = ListObjectsV2Request.builder()
+                .bucket(bucket)
+                .prefix(path)
+                .maxKeys(1);
+            var obj = client.listObjectsV2(req.build());
+            if (obj.contents().isEmpty())
+                return new HeadDirectoryResult(false, null);
+            return new HeadDirectoryResult(true, null);
+        }
+        catch (S3Exception e) {
+            return new HeadDirectoryResult(false, e);
+        }
+        catch (SdkClientException e) {
+            log.error("S3 Client exception", e);
+            throw new FuseErrorResponse.IO();
+        }
+    }
+    
+      S3Exception
+    download(S3FileNode node) {
+        try {
+            var req = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(node.fullPath);
+            
+            if (node.version != null)
+                req.versionId(node.version);
+            else
+                req.ifMatch(node.etag);
+            
+            var obj = client.getObject(req.build(), node.cachePath);
+            
+            return null;
+        }
+        catch (S3Exception e) {
+            return e;
+        }
+        catch (SdkClientException e) {
+            log.error("S3 Client exception", e);
+            throw new FuseErrorResponse.IO();
+        }
+    }
+    
+      S3Exception
+    upload(S3FileNode node) {
+        try {
+            var req = PutObjectRequest.builder()
+                .bucket(bucket)
+                .key(node.fullPath);
+            
+            var obj = client.putObject(req.build(), node.cachePath);
+            node.etag = obj.eTag();
+            node.version = obj.versionId();
+            
+            return null;
+        }
+        catch (S3Exception e) {
+            return e;
+        }
+        catch (SdkClientException e) {
+            log.error("S3 Client exception", e);
+            throw new FuseErrorResponse.IO();
+        }
+    }
+
+//      private String 
+//    getParentPath(String path) {
+//        var parentPathLength = path.lastIndexOf("/");
+//        if (parentPathLength == -1)
+//            return "";
+//        else
+//            return path.substring(0, parentPathLength);
 //    }
-    
-      @Nullable Inode
-    lookupNode(String path) {
-        var node = pathToNode.get(path);
-        if (node == null)
-            return null;
-        return node;
-    }
-    
-      Inode
-    getNode(long nodeId) {
-        var node = nodeIdToNode.get(nodeId);
-        if (node == null)
-            throw new FuseErrorResponse.DoesntExist();
-        return node;
-    }
-    
-      @Nullable Inode
-    lookupAndLockNode(String path) {
-        var node = pathToNode.compute(path
-            , (k, n) -> {
-                if (n == null) return n;
-                n.lock.lock();
-                return n;
-            });
-        if (node == null)
-            return null;
-        return node;
-    }
-    
-      Inode
-    getAndLockNode(long nodeId) {
-        var node = nodeIdToNode.compute(nodeId
-            , (k, n) -> {
-                if (n == null) return n;
-                n.lock.lock();
-                return n;
-            });
-        if (node == null)
-            throw new FuseErrorResponse.DoesntExist();
-        return node;
-    }
-    
-      Inode
-    createFileInode(String path, HeadObjectResponse obj) {
-        var node = pathToNode.get(path);
-        if (node == null) {
-            var nodeid = nodeIdGenerator.incrementAndGet();
-            node = newFileNode
-                (nodeid, path
-                , obj.eTag(), obj.versionId()
-                , new Attributes
-                    (new AtomicLong(obj.contentLength())
-                    , obj.lastModified()
-                    , obj.lastModified()
-                    , obj.lastModified()
-                    , 0644 | FileStat.S_IFREG
-                    , 0
-                    , 0
-                    , 0));
-            var existing = pathToNode.put(path, node);
-            if (existing == null)
-                nodeIdToNode.put(nodeid, node);
-            else
-                // concurrent conflict
-                node = existing;
-        }
-        return node;
-    }
-    
-      Inode
-    createDirectoryInode(String path) {
-        var node = pathToNode.get(path);
-        if (node == null) {
-            var nodeid = nodeIdGenerator.incrementAndGet();
-            node = newDirectoryNode(nodeid, path);
-            var existing = pathToNode.put(path, node);
-            if (existing == null)
-                nodeIdToNode.put(nodeid, node);
-            else
-                // concurrent conflict
-                node = existing;
-        }
-        return node;
-    }
-    
-      Inode 
-    newFileNode (long id, String path, String etag, String version, Attributes attr) {
-        return new Inode 
-            (id, path, false
-            , cache.resolve(Long.toString(id))
-            , etag, version
-            , attr
-            , new ReentrantLock(), new AtomicLong(1));
-    }
-    
-      static Inode
-    newDirectoryNode (long id, String path) {
-        return new Inode 
-            (id, path, true
-            , null
-            , null, null
-            , new Attributes
-                (new AtomicLong()
-                , Instant.EPOCH, Instant.EPOCH, Instant.EPOCH
-                , 0755 | FileStat.S_IFDIR
-                , 0, 0
-                , 0)
-            , null, new AtomicLong(1));
-    }
-    
-      long
-    createFileChannelId(FileChannel fileHandle) {
-        var id = fileHandleIdGenerator.incrementAndGet();
-        if (fileHandle != null) {
-            var oldFh = idToFileChannel.put(id, fileHandle);
-            assert oldFh == null;
-        }
-        return id;
-    }
-    
-      FileChannel
-    getFileChannel(long id) {
-        return idToFileChannel.get(id);
-    }
-    
-      FileChannel
-    releaseFileChannel(long id) {
-        return idToFileChannel.remove(id);
+
+      static private String 
+    getLastComponent(String path) {
+        var parentPathLength = path.lastIndexOf("/");
+        if (parentPathLength == -1)
+            return path;
+        else
+            return path.substring(parentPathLength + 1);
     }
     
     
@@ -731,116 +587,4 @@ public class S3FileSystem implements RawFileSystem {
             throw new FuseErrorResponse.IO();
         }
     }
-    
-    
-    record HeadObjectResult(HeadObjectResponse obj, S3Exception error) {}
-    record HeadDirectoryResult(boolean found, S3Exception error) {}
-    
-      HeadObjectResult
-    headObject(String path, String etag) {
-        try {
-            var req = HeadObjectRequest.builder()
-                .bucket(bucket)
-                .key(path)
-                .ifNoneMatch(etag);
-            var obj = client.headObject(req.build());
-            return new HeadObjectResult(obj, null);
-        }
-        catch (S3Exception e) {
-            return new HeadObjectResult(null, e);
-        }
-    }
-    
-      HeadDirectoryResult
-    headDirectory(String path) {
-        try {
-            var req = ListObjectsV2Request.builder()
-                .bucket(bucket)
-                .prefix(path)
-                .maxKeys(1);
-            var obj = client.listObjectsV2(req.build());
-            if (obj.contents().isEmpty())
-                return new HeadDirectoryResult(false, null);
-            return new HeadDirectoryResult(true, null);
-        }
-        catch (S3Exception e) {
-            return new HeadDirectoryResult(false, e);
-        }
-    }
-    
-      S3Exception
-    download(Inode node) {
-        try {
-            var req = GetObjectRequest.builder()
-                .bucket(bucket)
-                .key(node.path);
-            
-            if (node.version != null)
-                req.versionId(node.version);
-            else
-                req.ifMatch(node.etag);
-            
-            var obj = client.getObject(req.build(), node.cachePath);
-            
-            return null;
-        }
-        catch (S3Exception e) {
-            return e;
-        }
-    }
-    
-      S3Exception
-    upload(Inode node) {
-        try {
-            var req = PutObjectRequest.builder()
-                .bucket(bucket)
-                .key(node.path);
-            
-            var obj = client.putObject(req.build(), node.cachePath);
-            node.etag = obj.eTag();
-            node.version = obj.versionId();
-            
-            return null;
-        }
-        catch (S3Exception e) {
-            return e;
-        }
-    }
 }
-
-
-    
-//      Attr
-//    toAttr(long nodeid, PosixFileAttributes attr) {
-//        var atime = attr.lastAccessTime().toInstant();
-//        var mtime = attr.lastModifiedTime().toInstant();
-//        var ctime = attr.creationTime().toInstant();
-//        return new Attr
-//            (nodeid
-//            , attr.size()
-//            , divideRoundingUp(attr.size(), BLOCK_SIZE)
-//            , atime.getEpochSecond()
-//            , mtime.getEpochSecond()
-//            , ctime.getEpochSecond()
-//            , atime.getNano()
-//            , mtime.getNano()
-//            , ctime.getNano()
-//            , toMode(attr)
-//            , (attr.isDirectory() ? 2 : 1)
-//            , Integer.valueOf(attr.owner().getName())
-//            , 0
-//            , 0
-//            , BLOCK_SIZE
-//            , 0);
-//    }
-    
-//      int
-//    toMode(PosixFileAttributes attr) {
-////        assert ! attr.isOther();
-////        return (attr.isRegularFile() ? 0100000 
-////                : attr.isDirectory() ? 0040000 
-////                : attr.isSymbolicLink() ? 0030000 
-////                : 0xFFFFFFFF)
-////            | attr.permissions().;
-//        return PosixModeBits.of(attr).intValue();
-//    }

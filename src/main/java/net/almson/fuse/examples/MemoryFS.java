@@ -5,26 +5,22 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentNavigableMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import jnr.posix.FileStat;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseErrorResponse;
-import net.almson.fuse.FuseProtocol;
 import net.almson.fuse.FuseProtocol.FileHandleFlag;
 import net.almson.fuse.FuseProtocol.SetattrValidFlag;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.PosixModeBits;
 import net.almson.fuse.fs.Attributes;
 import net.almson.fuse.fs.CreateResponse;
-import net.almson.fuse.fs.DirectoryEntry;
 import net.almson.fuse.fs.OpenResponse;
+import net.almson.fuse.fs.PathDirectoryEntry;
 import net.almson.fuse.fs.PathFileSystem;
 import static net.almson.util.LoopUtils.range;
-import net.almson.util.Time;
 
 public class MemoryFS extends PathFileSystem<String, String> {
     private class MemoryDirectory extends MemoryNode {
@@ -179,7 +175,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
 
     @Override
-    public CreateResponse create(String path, FlagSet<LinuxOpenFlags> flags, FlagSet<PosixModeBits> mode) {
+    public CreateResponse create(String path, FlagSet<PosixModeBits> mode) {
         if (rootDirectory.lookup(path) != null) 
             throw new FuseErrorResponse.Exists();
         
@@ -193,10 +189,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
         String name = getLastComponent(path);
         _parent.link(name, node);
         
-        return new CreateResponse
-            (path
-            , FlagSet.none() // FlagSet.of(OpenFlag.NOFLUSH)
-            , node.getattr());
+        return new CreateResponse (node.getattr());
     }
 
     @Override
@@ -239,8 +232,9 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
 
     @Override
-    public void read(String path, long offset, int length, ByteBuffer buf) {
+    public void read(String path, long offset, ByteBuffer buf) {
         MemoryNode p = rootDirectory.lookup(path);
+        int length = buf.remaining();
         if (p == null)
             throw new FuseErrorResponse.DoesntExist();
         if (!(p instanceof MemoryFile file))
@@ -251,8 +245,9 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
 
     @Override
-    public void write(String path, long offset, int length, ByteBuffer buf) {
+    public void write(String path, long offset, ByteBuffer buf) {
         MemoryNode p = rootDirectory.lookup(path);
+        int length = buf.remaining();
         if (p == null)
             throw new FuseErrorResponse.DoesntExist();
         if (!(p instanceof MemoryFile file))
@@ -270,7 +265,7 @@ public class MemoryFS extends PathFileSystem<String, String> {
     }
 
     @Override
-    public List<DirectoryEntry> readdir(String path, long offset, boolean includeAttr) {
+    public List<PathDirectoryEntry> readdir(String path, long offset, boolean includeAttr) {
         if (offset >= 1) // TODO support listing continuation
             return List.of();
         
@@ -280,9 +275,9 @@ public class MemoryFS extends PathFileSystem<String, String> {
         if (!(node instanceof MemoryDirectory dir))
             throw new FuseErrorResponse.IsNotDirectory();
         
-        List<DirectoryEntry> listing = new ArrayList<>();
+        List<PathDirectoryEntry> listing = new ArrayList<>();
         for (var e : dir.readdir("").entrySet()) // TODO support listing continuation
-            listing.add (new DirectoryEntry(e.getKey(), 1, includeAttr ? e.getValue().getattr() : null));
+            listing.add (new PathDirectoryEntry(e.getKey(), 1, includeAttr ? e.getValue().getattr() : null));
         return listing;
     }
 

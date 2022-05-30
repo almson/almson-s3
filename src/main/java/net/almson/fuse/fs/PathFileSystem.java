@@ -27,19 +27,23 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
     // final init()
     // final lookup()
     // final forget()
+    
     protected abstract Attributes getattr(String path);
     protected Attributes setattr(String path, Attributes attr, FlagSet<SetattrValidFlag> valid) { throw new FuseErrorResponse.NotImplemented(); }
-    protected Attributes mkdir(String path, FlagSet<PosixModeBits> mode) { throw new FuseErrorResponse.NotImplemented(); }
+    
+    protected CreateResponse create(String path, FlagSet<PosixModeBits> mode) { throw new FuseErrorResponse.NotImplemented(); }
     /** The default implementation should return {@code path}, but that would require TFileHandle to be String. */
     protected abstract OpenResponse<TFileHandle> open(String path, FlagSet<LinuxOpenFlags> flags);
     protected void release(TDirHandle handle) { }
-    protected void read(TFileHandle handle, long offset, int length, ByteBuffer buf) { throw new FuseErrorResponse.NotImplemented(); }
-    protected void write(TFileHandle handle, long offset, int length, ByteBuffer buf) { throw new FuseErrorResponse.NotImplemented(); }
+    protected void read(TFileHandle handle, long offset, ByteBuffer buf) { throw new FuseErrorResponse.NotImplemented(); }
+    protected void write(TFileHandle handle, long offset, ByteBuffer buf) { throw new FuseErrorResponse.NotImplemented(); }
+    
+    protected Attributes mkdir(String path, FlagSet<PosixModeBits> mode) { throw new FuseErrorResponse.NotImplemented(); }
     /** The default implementation should return {@code path}, but that would require TDirHandle to be String. */
     protected abstract OpenResponse<TDirHandle> opendir(String path, FlagSet<LinuxOpenFlags> flags);
     protected void releasedir(TDirHandle handle) { }
-    protected List<DirectoryEntry> readdir(TDirHandle handle, long offset, boolean includeAttr) { throw new FuseErrorResponse.NotImplemented(); }
-    protected CreateResponse create(String path, FlagSet<LinuxOpenFlags> flags, FlagSet<PosixModeBits> mode) { throw new FuseErrorResponse.NotImplemented(); }
+    protected List<PathDirectoryEntry> readdir(TDirHandle handle, long offset, boolean includeAttr) { throw new FuseErrorResponse.NotImplemented(); }
+    
     
     protected final Time ENTRY_TIMEOUT = Time.ofSeconds(1);  // Time.MAX also ok?
     protected final Time ATTR_TIMEOUT = Time.ofSeconds(1);  // Time.MAX also ok?
@@ -66,7 +70,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
     private final AtomicLong fileHandleIdGenerator = new AtomicLong();
     private final Map<Long, Object> idToFileHandle = new ConcurrentHashMap<>();
     
-    private final Map<Long, List<DirectoryEntry>> readdirRemainders = new ConcurrentHashMap<>();
+    private final Map<Long, List<PathDirectoryEntry>> readdirRemainders = new ConcurrentHashMap<>();
     
     private final EntryOut ENTRY_NOT_FOUND
         = new EntryOut
@@ -100,7 +104,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         
         try {
             var attr = getattr(path);
-            long nodeid = lookupNodeId(path);
+            long nodeid = lookupOrCreateNodeId(path);
             return toEntryOut(nodeid, attr);
         }
         catch (FuseErrorResponse.DoesntExist e) {
@@ -129,7 +133,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         String path = getPath(requestHeader.nodeid(), request.dirname());
         
         Attributes attr = mkdir(path, FlagSet.of(request.mode(), PosixModeBits.class));
-        long nodeid = lookupNodeId(path);
+        long nodeid = lookupOrCreateNodeId(path);
         
         return toEntryOut(nodeid, attr);
     }
@@ -139,7 +143,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         String path = getPath(requestHeader.nodeid());
         
         OpenResponse<TDirHandle> r = opendir(path, request.flags());
-        long fh = createFileHandleId(r.fileHandle());
+        long fh = createFileHandleId(r.handle());
         
         return new OpenOut(fh, r.flags(), 0);
     }
@@ -184,10 +188,10 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
                 readdirRemainders.remove(fh);
         }
         
-        List<DirectoryEntry> entries = new ArrayList<>();
+        List<PathDirectoryEntry> entries = new ArrayList<>();
         if (request.offset() == 0) {
-            entries.add(new DirectoryEntry (".", Long.MAX_VALUE, Attributes.NULL));
-            entries.add(new DirectoryEntry ("..", Long.MAX_VALUE, Attributes.NULL));
+            entries.add(new PathDirectoryEntry (".", Long.MAX_VALUE, Attributes.NULL));
+            entries.add(new PathDirectoryEntry ("..", Long.MAX_VALUE, Attributes.NULL));
         }
         entries.addAll (readdir(handle, request.offset(), includeAttr));
         
@@ -198,8 +202,8 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
 //        throw new NotImplementedException("Should we adopt libfuse convention of offset=0 signaling complete listing?");
     }
     
-      private List<DirectoryEntry>
-    readdirFill(ByteBuffer buf, List<DirectoryEntry> listing, long parentNodeid, boolean includeAttr) {
+      private List<PathDirectoryEntry>
+    readdirFill(ByteBuffer buf, List<PathDirectoryEntry> listing, long parentNodeid, boolean includeAttr) {
         if (listing.isEmpty())
             return null;
         
@@ -221,9 +225,9 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
     }
     
       private GenericDirent
-    toDirent(DirectoryEntry e, long parentNodeid, boolean includeAttr) {
+    toDirent(PathDirectoryEntry e, long parentNodeid, boolean includeAttr) {
         var childPath = getPath(parentNodeid, e.name());
-        var childNodeid = lookupNodeId(childPath);
+        var childNodeid = lookupOrCreateNodeId(childPath);
         return includeAttr
             ? new DirentPlus
                 (toEntryOut(childNodeid, e.attr())
@@ -242,44 +246,40 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
       public final @Override CreateOut 
     create(InHeader requestHeader, CreateIn request) {
         String path = getPath(requestHeader.nodeid(), request.filename());
-        
-        CreateResponse<TFileHandle> r = create(path, request.flags(), request.mode());
-        long nodeid = lookupNodeId(path);
-        long fh = createFileHandleId(r.fileHandle());
-        
+        if (lookupNodeId(path) != null)
+            throw new FuseErrorResponse.Exists();
+        CreateResponse<TFileHandle> r = create(path, request.mode());
+        long nodeid = lookupOrCreateNodeId(path);
         return new CreateOut
             (toEntryOut(nodeid, r.attr())
-            , new OpenOut
-                (fh
-                , r.fileHandleFlags()
-                , 0));
+            , openImpl(path, request.flags()));
     }
 
       public @Override OpenOut 
     open(InHeader requestHeader, OpenIn request) {
         String path = getPath(requestHeader.nodeid());
-        
-        var r = open(path, request.flags());
-        long fh = createFileHandleId(r.fileHandle());
-        
-        return new OpenOut
-                (fh
-                , r.flags()
-                , 0);
+        return openImpl(path, request.flags());
+    }
+
+      OpenOut 
+    openImpl(String path, FlagSet<LinuxOpenFlags> flags) {
+        var r = open(path, flags);
+        long fh = createFileHandleId(r.handle());
+        return new OpenOut (fh, r.flags(), 0);
     }
     
       public final @Override void 
     read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) {
         var handle = (TFileHandle) getFileHandle(request.fh());
 
-        read(handle, request.offset(), request.size(), buffer); 
+        read(handle, request.offset(), buffer); 
     }
     
       public final @Override void
     write(InHeader requestHeader, WriteIn request, ByteBuffer buf) {
         var handle = (TFileHandle) getFileHandle(request.fh());
         
-        write (handle, request.offset(), request.size(), buf);
+        write (handle, request.offset(), buf);
     }
     
       private EntryOut 
@@ -320,9 +320,14 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         return path;
     }
     
-      private long
+      private Long
     lookupNodeId(String path) {
-        var nodeid = pathToNodeId.get(path);
+        return pathToNodeId.get(path);
+    }
+    
+      private long
+    lookupOrCreateNodeId(String path) {
+        var nodeid = lookupNodeId(path);
         if (nodeid == null) {
             nodeid = nodeIdGenerator.incrementAndGet();
             var existing = pathToNodeId.put(path, nodeid);
