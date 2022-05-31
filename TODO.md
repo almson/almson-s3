@@ -1,0 +1,18 @@
+ - multipart uploading
+ - multipart downloading
+ - delete
+ - Configurable default uid, gid, file/dir mode
+ - Configurable entry timeout
+ - Configurable dir cache timeout
+ - Configurable write conflict (overwrite or IO error)
+ - Multithreading
+ - fusermount
+ - README.md
+   - concurrency (eventual consistency, entry timeout)
+   - allow_other
+   - default_permissions and configurable uid/gid/mode
+ - test fuse writeback caching
+ - lazy downloading
+ - partial uploading (copy part)
+ - persistent cache (store attributes in cache files)
+ - low-mem mode (don't store attributes in memory)
