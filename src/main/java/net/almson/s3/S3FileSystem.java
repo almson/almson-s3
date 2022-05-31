@@ -400,7 +400,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         try {
             var req = ListObjectsV2Request.builder()
                 .bucket(bucket)
-                .prefix(node.fullPath + "/")
+                .prefix(node.fullPath.isBlank() ? "" : node.fullPath + "/")
                 .delimiter("/")
                 .continuationToken(handle.nextContinuationToken);
             
@@ -477,7 +477,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         try {
             var req = ListObjectsV2Request.builder()
                 .bucket(bucket)
-                .prefix(path + "/")
+                .prefix(path.isBlank() ? "" : path + "/")
                 .maxKeys(1);
             var obj = client.listObjectsV2(req.build());
             if (obj.contents().isEmpty())
