@@ -166,7 +166,9 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         var r = headObject(path, existingNode instanceof S3FileNode ? ((S3FileNode)existingNode).etag : null);
         
         boolean found;
-        if (r.error.statusCode() == 304) {
+        if (r.error == null)
+            found = true;
+        else if (r.error.statusCode() == 304) {
             // not changed
             assert existingNode instanceof S3FileNode;
             existingNode.incrementNLookup();
@@ -174,12 +176,10 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         }
         else if (r.error.statusCode() == 404)
             found = false;
-        else if (r.error != null) {
+        else {
             log.error("S3 Error", r.error);
             throw new FuseErrorResponse.IO();
         }
-        else
-            found = true;
         
         if (existingNode instanceof FileNode) 
             // The method would have already returned if the file exists and is unchanged,
@@ -416,7 +416,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
       protected @Override List<NodeDirectoryEntry>
     readdir(S3DirectoryNode node, S3DirectoryHandle handle, long offset, boolean includeAttr) {
-        if (offset >= 1)
+        if (offset == 2)
             return List.of();
         
         try {
@@ -444,7 +444,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
                             , DEFAULT_UID, DEFAULT_GID
                             , DEFAULT_DIR_FLAGS)));
                 
-                listing.add (new NodeDirectoryEntry (childNode, res.isTruncated() ? 0 : 1));
+                listing.add (new NodeDirectoryEntry (childNode, res.isTruncated() ? 1 : 2));
             }
             
             for (var file : res.contents()) {
@@ -460,7 +460,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
                             , DEFAULT_UID, DEFAULT_GID
                             , DEFAULT_DIR_FLAGS)));
                 
-                listing.add (new NodeDirectoryEntry (childNode, res.isTruncated() ? 0 : 1));
+                listing.add (new NodeDirectoryEntry (childNode, res.isTruncated() ? 1 : 2));
             }
             
             return listing;

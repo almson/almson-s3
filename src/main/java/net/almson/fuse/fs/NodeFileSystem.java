@@ -58,6 +58,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
 //    final Time ENTRY_TIMEOUT = Time.ZERO;
 //    final Time ENTRY_TIMEOUT = Time.ofMillis(10);
     final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
+//    final Time ENTRY_TIMEOUT = Time.MAX;
     final Time ATTR_TIMEOUT = Time.MAX;
     final Time NOTFOUND_TIMEOUT = Time.ofSeconds(1);
 //    final boolean useCacheControl
@@ -338,15 +339,16 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     
       void
     readdirImpl(InHeader requestHeader, ReadIn request, ByteBuffer out, boolean includeAttr) {
-        long nodeid = requestHeader.nodeid();
         long hid = request.fh();
-        var node = (TDirectoryNode) getNode(nodeid);
+        var node = (TDirectoryNode) getNode(requestHeader.nodeid());
         var handle = getDirHandle(hid);
         
         if (readdirRemainders.containsKey(hid)) {
-            var remainder = writeDirents(out, readdirRemainders.get(hid), nodeid, includeAttr);
-            if (remainder != null)
+            var remainder = writeDirents(out, readdirRemainders.get(hid), includeAttr);
+            if (remainder != null) {
                 readdirRemainders.put(hid, remainder);
+                return;
+            }
             else
                 readdirRemainders.remove(hid);
         }
@@ -358,7 +360,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         }
         entries.addAll (readdir(node, handle, request.offset(), includeAttr));
         
-        var remainder = writeDirents(out, entries, nodeid, includeAttr);
+        var remainder = writeDirents(out, entries, includeAttr);
         if (remainder != null)
             readdirRemainders.put(hid, remainder);
         
@@ -366,13 +368,13 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     }
     
       List<NodeDirectoryEntry>
-    writeDirents(ByteBuffer buf, List<NodeDirectoryEntry> listing, long parentNodeid, boolean includeAttr) {
+    writeDirents(ByteBuffer buf, List<NodeDirectoryEntry> listing, boolean includeAttr) {
         if (listing.isEmpty())
             return null;
         
         var written = 0;
         for (var entry : listing) {
-            var dirent = toDirent(entry, parentNodeid, includeAttr);
+            var dirent = toDirent(entry, includeAttr);
             if (dirent.responseSize() <= buf.remaining()) {
                 dirent.write(buf);
                 written++;
@@ -388,7 +390,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     }
     
       GenericDirent
-    toDirent(NodeDirectoryEntry e, long parentNodeid, boolean includeAttr) {
+    toDirent(NodeDirectoryEntry e, boolean includeAttr) {
         var dirent = new Dirent
                 ((e.node().id != FuseProtocol.UNKNOWN_NODEID ? e.node().id : -1)
                 , e.next_off()
