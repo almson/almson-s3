@@ -18,6 +18,7 @@ import lombok.experimental.NonFinal;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseErrorResponse;
+import net.almson.fuse.FuseErrorResponse.DoesntExist;
 import net.almson.fuse.FuseProtocol;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.PosixModeBits;
@@ -141,96 +142,117 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
       public @Override Node
     lookup(String path, Node existingNode) {
+        Node node;
+        
+        if (existingNode instanceof FileNode || existingNode == null) {
+            node = lookupFile(path, existingNode);
+            if (node == null)
+                node = lookupDirectory(path, existingNode);
+        }
+        else {
+            node = lookupDirectory(path, existingNode);
+            if (node == null)
+                node = lookupFile(path, existingNode);
+        }
+        
+        if (node == null)
+            throw new DoesntExist();
+        
+        return node;
+    }
+    
+      private Node
+    lookupFile(String path, Node existingNode) {
         var r = headObject(path, existingNode instanceof S3FileNode ? ((S3FileNode)existingNode).etag : null);
         
-        if (r.obj != null) {
-            // object is new or has changed (new etag)
-            if (existingNode != null) {
-                if (existingNode instanceof DirectoryNode)
-                    // node changed from directory to file.
-                    // we'll just do nothing with the old node and create a new one.
-                    ;
-                else
-                    // file contents has changed. 
-                    // old nodeid is still valid for reads/writes until it's forgotten.
-                    // we'll add it to stale list so the node will be deleted from the cache.
-                    deletedNodeids.add(existingNode.id);
-            }
-            var newNode = lookupOrCreateNode(path, id 
-                -> new S3FileNode
-                    (id, path, cache.resolve(Long.toString(id))
-                    , r.obj.eTag(), r.obj.versionId()
-                    , new Attributes
-                        (r.obj.contentLength()
-                        , r.obj.lastModified()
-                        , r.obj.lastModified()
-                        , r.obj.lastModified()
-                        , FileStat.S_IFREG | DEFAULT_FILE_MODE
-                        , DEFAULT_UID
-                        , DEFAULT_GID
-                        , DEFAULT_FILE_FLAGS)));
-            return newNode;
-        }
-        else if (r.error == null)
-            throw new AssertionError("Both result and error are null");
-        else if (r.error.statusCode() == 304) {
+        boolean found;
+        if (r.error.statusCode() == 304) {
             // not changed
-            assert existingNode != null;
+            assert existingNode instanceof S3FileNode;
             existingNode.incrementNLookup();
-            return existingNode;
+            return (S3FileNode) existingNode;
         }
         else if (r.error.statusCode() == 404)
-            ; // not a file but might be a directory, continue
-        else {
+            found = false;
+        else if (r.error != null) {
+            log.error("S3 Error", r.error);
+            throw new FuseErrorResponse.IO();
+        }
+        else
+            found = true;
+        
+        if (existingNode instanceof FileNode) 
+            // The method would have already returned if the file exists and is unchanged,
+            // so we know the file has either been deleted or changed.
+            // We'll add the node to the stale list so the node will be deleted from the cache.
+            // but note that the old nodeid is still valid for reads/writes until it's forgotten.
+            // (We can implement different behavior by returning an error on future access,
+            // but it's not the usual posix behavior and is unnecessary except perhaps
+            // under cache pressure.)
+            deletedNodeids.add(existingNode.id);
+        else if (found && existingNode instanceof DirectoryNode)
+            // Node changed from directory to file.
+            // We don't need to do anything to the old node
+            // (it only exists in memory; S3 doesn't record directories directly).
+            ;
+        
+        if (!found)
+            return null;
+
+        return lookupOrCreateNode(path, id 
+            -> new S3FileNode
+                (id, path, cache.resolve(Long.toString(id))
+                , r.obj.eTag(), r.obj.versionId()
+                , new Attributes
+                    (r.obj.contentLength()
+                    , r.obj.lastModified()
+                    , r.obj.lastModified()
+                    , r.obj.lastModified()
+                    , FileStat.S_IFREG | DEFAULT_FILE_MODE
+                    , DEFAULT_UID
+                    , DEFAULT_GID
+                    , DEFAULT_FILE_FLAGS)));
+    }
+    
+      private Node
+    lookupDirectory(String path, Node existingNode) {
+        var r = headDirectory(path);
+        
+        if (r.error != null) {
             log.error("S3 Error", r.error);
             throw new FuseErrorResponse.IO();
         }
         
-        // try querying for a directory
-        var dr = headDirectory(path);
+        if (!r.found) {
+            if (existingNode instanceof DirectoryNode)
+                // directories never "exist" on S3, only in local memory. do nothing
+                ;
+            else if (existingNode instanceof FileNode)
+                // file has been deleted
+                // node will be deleted when it's forgotten
+                deletedNodeids.add(existingNode.id);
         
-        if (dr.found) {
-            if (existingNode != null) {
-                existingNode.incrementNLookup();
-                return existingNode;
-            }
-            else {
-                // directory is new
-                var newNode = lookupOrCreateNode(path, id 
-                    -> new S3DirectoryNode
-                        (id, path
-                        , new Attributes
-                            (0
-                            , Instant.EPOCH
-                            , Instant.EPOCH
-                            , Instant.EPOCH
-                            , FileStat.S_IFDIR | DEFAULT_DIR_MODE
-                            , DEFAULT_UID
-                            , DEFAULT_GID
-                            , DEFAULT_DIR_FLAGS)));
-                return newNode;
-            }
+            return null;
         }
-        else if (dr.error == null) {
-            if (existingNode != null)
-                if (existingNode instanceof DirectoryNode) {
-                    // directories never "exist" on S3, only in local memory
-                    existingNode.incrementNLookup();
-                    return existingNode;
-                }
-                else {
-                    // file has been deleted
-                    // node will be deleted when it's forgotten
-                    deletedNodeids.add(existingNode.id);
-                    throw new FuseErrorResponse.DoesntExist();
-                }
-            else
-                throw new FuseErrorResponse.DoesntExist();
+        
+        if (existingNode instanceof DirectoryNode) {
+            existingNode.incrementNLookup();
+            return (S3DirectoryNode) existingNode;
         }
-        else {
-            log.error("S3 Error", r.error);
-            throw new FuseErrorResponse.IO();
-        }
+        
+        // directory is new
+        return lookupOrCreateNode(path, id 
+            -> new S3DirectoryNode
+                (id, path
+                , new Attributes
+                    (0
+                    , Instant.EPOCH
+                    , Instant.EPOCH
+                    , Instant.EPOCH
+                    , FileStat.S_IFDIR | DEFAULT_DIR_MODE
+                    , DEFAULT_UID
+                    , DEFAULT_GID
+                    , DEFAULT_DIR_FLAGS)));
     }
     
       protected @Override void
