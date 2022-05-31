@@ -50,7 +50,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     static final int DEFAULT_GID = 0;
     final int DEFAULT_FILE_MODE = 0666;
     final int DEFAULT_FILE_FLAGS = 0;
-    static final int DEFAULT_DIR_MODE = 0777;
+    static final int DEFAULT_DIR_MODE = 0755;
     static final int DEFAULT_DIR_FLAGS = 0;
     
     
@@ -415,7 +415,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             var listing = new ArrayList<NodeDirectoryEntry>(res.commonPrefixes().size() + res.contents().size());
             
             for (var dir : res.commonPrefixes()) {
-                var path = dir.prefix();
+                var path = trimTrailingSlash(dir.prefix());
                 var childNode = lookupOrCreateNode(path
                     , (id) -> new S3DirectoryNode
                         (id, path
@@ -560,6 +560,11 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             return path;
         else
             return path.substring(parentPathLength + 1);
+    }
+
+      static private String 
+    trimTrailingSlash(String path) {
+        return path.substring(0, path.length() - 1);
     }
     
     
