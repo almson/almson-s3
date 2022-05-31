@@ -236,8 +236,8 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
       protected @Override void
     forget(Node _node) {
         if (!(_node instanceof S3FileNode node))
-            throw new AssertionError("Not a file node");
-        log.debug("Deleting nodeid {}", node.id);
+            return; // only files are cached
+        
         try {
             if (deletedNodeids.contains(node.id)) {
                 deletedNodeids.remove(node.id);
@@ -253,10 +253,6 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         catch (IOException e) {
             log.error("Error deleting " + node.cachePath, e);
             throw new FuseErrorResponse.IO();
-        }
-        finally {
-            pathToNode.remove(node.fullPath);
-            nodeIdToNode.remove(node.id);
         }
     }
 
@@ -404,7 +400,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         try {
             var req = ListObjectsV2Request.builder()
                 .bucket(bucket)
-                .prefix(node.fullPath)
+                .prefix(node.fullPath + "/")
                 .delimiter("/")
                 .continuationToken(handle.nextContinuationToken);
             
@@ -481,7 +477,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         try {
             var req = ListObjectsV2Request.builder()
                 .bucket(bucket)
-                .prefix(path)
+                .prefix(path + "/")
                 .maxKeys(1);
             var obj = client.listObjectsV2(req.build());
             if (obj.contents().isEmpty())

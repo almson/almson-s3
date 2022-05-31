@@ -56,7 +56,8 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     
     
 //    final Time ENTRY_TIMEOUT = Time.ZERO;
-    final Time ENTRY_TIMEOUT = Time.ofMillis(10);
+//    final Time ENTRY_TIMEOUT = Time.ofMillis(10);
+    final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
     final Time ATTR_TIMEOUT = Time.MAX;
     final Time NOTFOUND_TIMEOUT = Time.ofSeconds(1);
 //    final boolean useCacheControl
@@ -93,19 +94,19 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         public String name;
         public String fullPath;
         public Attributes attr;
-        private ReentrantLock lock;
-        private AtomicLong nlookup;
+        private ReentrantLock lock = new ReentrantLock();
+        private AtomicLong nlookup = new AtomicLong(1);
     }
     
     protected static @NonFinal @Value class DirectoryNode extends Node {
         protected DirectoryNode(long id, String name, String fullPath, Attributes attr) {
-            super(id, name, fullPath, attr, null, new AtomicLong(1));
+            super(id, name, fullPath, attr);
         }
     }
     
     protected abstract static @NonFinal @Value class FileNode extends Node {
         protected FileNode(long id, String name, String fullPath, Attributes attr) {
-            super(id, name, fullPath, attr, new ReentrantLock(), new AtomicLong(1));
+            super(id, name, fullPath, attr);
         }
     }
     
@@ -180,6 +181,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         var nlookupRemaining = node.nlookup.addAndGet(-nlookup);
         if (nlookupRemaining == 0)
             try {
+                log.debug("Deleting nodeid {}", node.id);
                 forget(node);
             }
             finally {
