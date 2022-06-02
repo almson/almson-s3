@@ -393,8 +393,8 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     }
     
     
-      protected S3DirectoryNode
-    mkdir(S3DirectoryNode parentNode, String name, FlagSet<LinuxOpenFlags> flags) {
+      protected @Override S3DirectoryNode
+    mkdir(S3DirectoryNode parentNode, String name, int mode) {
         String path = getPath(parentNode, name);
         return (S3DirectoryNode) lookupOrCreateNode(path
                 , id -> new S3DirectoryNode

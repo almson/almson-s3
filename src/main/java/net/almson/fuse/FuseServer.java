@@ -356,6 +356,10 @@ public class FuseServer implements AutoCloseable {
                 };
                 sendResponse(response, requestHeader, buffer);
             }
+            catch (FuseErrorResponse.NotImplemented e) {
+                log.info("Unimplemented operation " + requestHeader.opcode());
+                sendErrorResponse(e.error, requestHeader, buffer);
+            }
             catch (FuseErrorResponse e) {
                 sendErrorResponse(e.error, requestHeader, buffer);
             }
