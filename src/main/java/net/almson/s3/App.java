@@ -19,17 +19,17 @@ import net.almson.fuse.FuseUnmountedException;
 import net.almson.fuse.examples.HelloFS;
 import net.almson.fuse.examples.MemoryFS;
 import net.almson.fuse.examples.NullFS;
-import static net.almson.s3.App.AppOptions.*;
 import net.almson.util.Time;
 import static org.apache.commons.lang3.StringUtils.split;
 
 @Slf4j
 public class App {
     
-    enum AppOptions {
+    enum AppOption {
         cache_path,
         readafterwrite_delay,
         readaftercreate_delay,
+        listing_delay,
         ;
     }
     
@@ -45,23 +45,10 @@ public class App {
         var mountPath = Path.of(args[1]);
         var opts = splitOpts(args.length == 4 ? args[3] : "");
         
-        Path cachePath;
-        if (opts.containsKey(cache_path.toString()))
-            cachePath = Path.of(opts.get(cache_path.toString()));
-        else
-            cachePath = Path.of("/tmp/almson-s3-" + mountPath.toString().replace('/', '-'));
-        
-        Time readAfterWriteDelay;
-        if (opts.containsKey(readafterwrite_delay.toString()))
-            readAfterWriteDelay = Time.parse(opts.get(readafterwrite_delay.toString()));
-        else
-            readAfterWriteDelay = Time.ofSeconds(1);
-        
-        Time readAfterCreateDelay;
-        if (opts.containsKey(readaftercreate_delay.toString()))
-            readAfterCreateDelay = Time.parse(opts.get(readaftercreate_delay.toString()));
-        else
-            readAfterCreateDelay = Time.ofSeconds(1);
+        Path cachePath = getPathOpt(AppOption.cache_path, opts, Path.of("/tmp/almson-s3-" + mountPath.toString().replace('/', '-')));
+        Time readAfterWriteDelay = getTimeOpt(AppOption.readafterwrite_delay, opts, Time.ofSeconds(1));
+        Time readAfterCreateDelay = getTimeOpt(AppOption.readaftercreate_delay, opts, Time.ofSeconds(1));        
+        Time listingDelay = getTimeOpt(AppOption.listing_delay, opts, readAfterCreateDelay);
         
         FuseServer fuse;
         try {
@@ -75,7 +62,7 @@ public class App {
             if (Files.exists(cachePath))
                 rmdir(cachePath);
             Files.createDirectories(cachePath);
-            var fs = new S3FileSystem(bucket, cachePath, readAfterWriteDelay, readAfterCreateDelay);
+            var fs = new S3FileSystem(bucket, cachePath, readAfterWriteDelay, readAfterCreateDelay, listingDelay);
             fuse = new FuseServer (fs, mountPath, combineOpts(opts));
         }
         catch (FuseMountException e) {
@@ -122,7 +109,7 @@ public class App {
       static String
     combineOpts(Map<String,String> opts) {
         var appOptions
-            = Stream.of(AppOptions.values())
+            = Stream.of(AppOption.values())
                 .map(o -> o.toString())
                 .collect(Collectors.toSet());
         return opts.entrySet().stream()
@@ -145,4 +132,20 @@ public class App {
                 .forEach(File::delete);
         }
     }
+    
+      static Path
+    getPathOpt(AppOption option, Map<String,String> opts, Path defaultValue) {
+        if (opts.containsKey(option.toString()))
+            return Path.of(opts.get(option.toString()));
+        else
+            return defaultValue;
+      }
+    
+      static Time
+    getTimeOpt(AppOption option, Map<String,String> opts, Time defaultValue) {
+        if (opts.containsKey(option.toString()))
+            return Time.parse(opts.get(option.toString()));
+        else
+            return defaultValue;
+      }
 }

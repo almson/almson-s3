@@ -57,12 +57,19 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     
     
       protected
-    NodeFileSystem(Time readAfterWriteDelay, Time readAfterCreateDelay) {
-        if (readAfterWriteDelay.lessThan(Time.ZERO) || readAfterCreateDelay.lessThan(Time.ZERO))
-            throw new IllegalArgumentException("Delay must be positive or 0");
+    NodeFileSystem(Time readAfterWriteDelay, Time readAfterCreateDelay, Time listingDelay) {
+        if (readAfterWriteDelay.lessThan(Time.ZERO)
+                || readAfterCreateDelay.lessThan(Time.ZERO)
+                || listingDelay.lessThan(Time.ZERO))
+            throw new IllegalArgumentException("Delay must be positive, 0, or 'max'");
+        
+        if (listingDelay.greaterThan(Time.ZERO) && listingDelay.lessThan(Time.MAX))
+            log.info("Time-based listing caching is not yet implemented. "
+                    + "Directory listings will not be cached unless listing delay is 'max'.");
         
         ENTRY_TIMEOUT = readAfterWriteDelay;
         ATTR_TIMEOUT = Time.MAX;
+        LISTING_TIMEOUT = listingDelay;
         NONEXISTANT_ENTRY
             = new EntryOut
                 (FuseProtocol.UNKNOWN_NODEID
@@ -76,6 +83,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     
     final Time ENTRY_TIMEOUT;
     final Time ATTR_TIMEOUT;
+    final Time LISTING_TIMEOUT;
     final EntryOut NONEXISTANT_ENTRY;
     
     static final int BLOCK_SIZE = 4096;
@@ -326,7 +334,13 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         OpenResponse<TDirHandle> r = opendir(node, request.flags());
         long hid = createOpenHandleId(r.handle());
         
-        return new OpenOut(hid, r.flags(), 0);
+        var flags = new FlagSet<>(r.flags());
+        if (LISTING_TIMEOUT.equals(Time.MAX)) {
+            flags.add(FuseProtocol.FileHandleFlag.KEEP_CACHE);
+            flags.add(FuseProtocol.FileHandleFlag.CACHE_DIR);
+        }
+        
+        return new OpenOut(hid, flags, 0);
     }
     
       public final @Override void 

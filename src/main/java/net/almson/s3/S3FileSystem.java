@@ -102,17 +102,17 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
                 , DEFAULT_DIR_FLAGS));
     
     
-    public S3FileSystem(String bucket, Path cache, Time readAfterWriteDelay, Time readAfterCreateDelay) {
+    public S3FileSystem(String bucket, Path cache, Time readAfterWriteDelay, Time readAfterCreateDelay, Time listingDelay) {
         this(bucket, cache
-            , readAfterWriteDelay, readAfterCreateDelay
+            , readAfterWriteDelay, readAfterCreateDelay, listingDelay
             , S3Client.builder()
                 .httpClientBuilder(ApacheHttpClient.builder())
 //                .serviceConfiguration(S3Configuration.builder().)
                 .build());
     }
     
-    public S3FileSystem(String bucket, Path cache, Time readAfterWriteDelay, Time readAfterCreateDelay, S3Client client) {
-        super(readAfterWriteDelay, readAfterCreateDelay);
+    public S3FileSystem(String bucket, Path cache, Time readAfterWriteDelay, Time readAfterCreateDelay, Time listingDelay, S3Client client) {
+        super(readAfterWriteDelay, readAfterCreateDelay, listingDelay);
         this.bucket = bucket;
         if (cache != null)
             this.cache = cache;
@@ -412,9 +412,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
       protected @Override OpenResponse<S3DirectoryHandle>
     opendir(S3DirectoryNode node, FlagSet<LinuxOpenFlags> flags) {
-        var fileHandleFlags = FlagSet.<FuseProtocol.FileHandleFlag>none();
-//        var fileHandleFlags = FlagSet.of(FileHandleFlag.KEEP_CACHE, FileHandleFlag.CACHE_DIR);
-        return new OpenResponse<>(new S3DirectoryHandle(null), fileHandleFlags);
+        return new OpenResponse<>(new S3DirectoryHandle(null), FlagSet.none());
     }
     
       protected @Override List<NodeDirectoryEntry>
