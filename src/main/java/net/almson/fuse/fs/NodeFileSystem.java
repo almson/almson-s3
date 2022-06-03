@@ -12,6 +12,7 @@ import java.util.function.LongFunction;
 import jnr.posix.FileStat;
 import lombok.AccessLevel;
 import lombok.Cleanup;
+import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.NonFinal;
@@ -34,7 +35,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * 
  * @author alex
  */
-@Slf4j @FieldDefaults(level = AccessLevel.PROTECTED)
+@Slf4j @FieldDefaults(level = AccessLevel.PROTECTED) @RequiredArgsConstructor
 public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode extends Node, TFileHandle, TDirHandle> implements RawFileSystem {
     
     protected abstract Node lookup(String path, Node existingNode);
@@ -55,22 +56,27 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     protected List<NodeDirectoryEntry> readdir(TDirectoryNode node, TDirHandle handle, long offset, boolean includeAttr) { throw new NotImplemented(); }
     
     
-//    final Time ENTRY_TIMEOUT = Time.ZERO;
-//    final Time ENTRY_TIMEOUT = Time.ofMillis(10);
-    final Time ENTRY_TIMEOUT = Time.ofSeconds(1);
-//    final Time ENTRY_TIMEOUT = Time.MAX;
-    final Time ATTR_TIMEOUT = Time.MAX;
-    final Time NOTFOUND_TIMEOUT = Time.ofSeconds(1);
-//    final boolean useCacheControl
-    final EntryOut ENTRY_NOT_FOUND
-        = new EntryOut
-            (FuseProtocol.UNKNOWN_NODEID
-            , 0
-            , NOTFOUND_TIMEOUT.toSecondsInt()
-            , NOTFOUND_TIMEOUT.toSecondsInt()
-            , (int)(NOTFOUND_TIMEOUT.toNanos() % 1_000_000_000)
-            , (int)(NOTFOUND_TIMEOUT.toNanos() % 1_000_000_000)
-            , Attributes.NULL.toAttr(0));
+      protected
+    NodeFileSystem(Time readAfterWriteDelay, Time readAfterCreateDelay) {
+        if (readAfterWriteDelay.lessThan(Time.ZERO) || readAfterCreateDelay.lessThan(Time.ZERO))
+            throw new IllegalArgumentException("Delay must be positive or 0");
+        
+        ENTRY_TIMEOUT = readAfterWriteDelay;
+        ATTR_TIMEOUT = Time.MAX;
+        NONEXISTANT_ENTRY
+            = new EntryOut
+                (FuseProtocol.UNKNOWN_NODEID
+                , 0
+                , readAfterCreateDelay.toSecondsLong()
+                , ATTR_TIMEOUT.toSecondsLong()
+                , (int)(readAfterCreateDelay.toNanos() % 1_000_000_000)
+                , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
+                , Attributes.NULL.toAttr(0));
+    }
+    
+    final Time ENTRY_TIMEOUT;
+    final Time ATTR_TIMEOUT;
+    final EntryOut NONEXISTANT_ENTRY;
     
     static final int BLOCK_SIZE = 4096;
     static final FlagSet<InitFlag> SUPPORTED_FLAGS
@@ -156,8 +162,13 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         var parentNode = (TDirectoryNode) getNode(requestHeader.nodeid());
         String path = getPath(parentNode, request.filename());
         @Cleanup var existingNode = lookupAndLockNode(path);
-        var node = lookup(path, existingNode);
-        return toEntryOut(node);
+        try {
+            var node = lookup(path, existingNode);
+            return toEntryOut(node);
+        }
+        catch (FuseErrorResponse.DoesntExist e) {
+            return NONEXISTANT_ENTRY;  // Lets us specify entry_timeout
+        }
     }
     
       public @Override void 
@@ -407,8 +418,8 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         return new EntryOut
             (node.id
             , 0
-            , ENTRY_TIMEOUT.toNanos() / 1_000_000_000
-            , ATTR_TIMEOUT.toNanos() / 1_000_000_000
+            , ENTRY_TIMEOUT.toSecondsLong()
+            , ATTR_TIMEOUT.toSecondsLong()
             , (int)(ENTRY_TIMEOUT.toNanos() % 1_000_000_000)
             , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
             , node.attr.toAttr(node.id));
@@ -417,7 +428,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
       AttrOut
     toAttrOut(Node node) {
         return new AttrOut
-            (ATTR_TIMEOUT.toNanos() / 1_000_000_000
+            (ATTR_TIMEOUT.toSecondsLong()
             , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
             , 0
             , node.attr.toAttr(node.id));

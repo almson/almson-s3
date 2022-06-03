@@ -30,6 +30,7 @@ import net.almson.fuse.fs.OpenResponse;
 import net.almson.s3.S3FileSystem.S3DirectoryHandle;
 import net.almson.s3.S3FileSystem.S3DirectoryNode;
 import net.almson.s3.S3FileSystem.S3FileNode;
+import net.almson.util.Time;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -101,15 +102,17 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
                 , DEFAULT_DIR_FLAGS));
     
     
-    public S3FileSystem(String bucket, Path cache) {
+    public S3FileSystem(String bucket, Path cache, Time readAfterWriteDelay, Time readAfterCreateDelay) {
         this(bucket, cache
+            , readAfterWriteDelay, readAfterCreateDelay
             , S3Client.builder()
                 .httpClientBuilder(ApacheHttpClient.builder())
 //                .serviceConfiguration(S3Configuration.builder().)
                 .build());
     }
     
-    public S3FileSystem(String bucket, Path cache, S3Client client) {
+    public S3FileSystem(String bucket, Path cache, Time readAfterWriteDelay, Time readAfterCreateDelay, S3Client client) {
+        super(readAfterWriteDelay, readAfterCreateDelay);
         this.bucket = bucket;
         if (cache != null)
             this.cache = cache;

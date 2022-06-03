@@ -19,12 +19,19 @@ import net.almson.fuse.FuseUnmountedException;
 import net.almson.fuse.examples.HelloFS;
 import net.almson.fuse.examples.MemoryFS;
 import net.almson.fuse.examples.NullFS;
+import static net.almson.s3.App.AppOptions.*;
+import net.almson.util.Time;
 import static org.apache.commons.lang3.StringUtils.split;
 
 @Slf4j
 public class App {
     
-    static final String OPT_CACHE_DIR = "cache_dir";
+    enum AppOptions {
+        cache_path,
+        readafterwrite_delay,
+        readaftercreate_delay,
+        ;
+    }
     
     public static void main(String[] args) throws IOException {
         log.debug("args: {}", Arrays.toString(args));
@@ -39,11 +46,22 @@ public class App {
         var opts = splitOpts(args.length == 4 ? args[3] : "");
         
         Path cachePath;
-        if (opts.containsKey(OPT_CACHE_DIR))
-            cachePath = Path.of(opts.get(OPT_CACHE_DIR));
+        if (opts.containsKey(cache_path.toString()))
+            cachePath = Path.of(opts.get(cache_path.toString()));
         else
             cachePath = Path.of("/tmp/almson-s3-" + mountPath.toString().replace('/', '-'));
-            
+        
+        Time readAfterWriteDelay;
+        if (opts.containsKey(readafterwrite_delay.toString()))
+            readAfterWriteDelay = Time.parse(opts.get(readafterwrite_delay.toString()));
+        else
+            readAfterWriteDelay = Time.ofSeconds(1);
+        
+        Time readAfterCreateDelay;
+        if (opts.containsKey(readaftercreate_delay.toString()))
+            readAfterCreateDelay = Time.parse(opts.get(readaftercreate_delay.toString()));
+        else
+            readAfterCreateDelay = Time.ofSeconds(1);
         
         FuseServer fuse;
         try {
@@ -57,7 +75,7 @@ public class App {
             if (Files.exists(cachePath))
                 rmdir(cachePath);
             Files.createDirectories(cachePath);
-            var fs = new S3FileSystem(bucket, cachePath);
+            var fs = new S3FileSystem(bucket, cachePath, readAfterWriteDelay, readAfterCreateDelay);
             fuse = new FuseServer (fs, mountPath, combineOpts(opts));
         }
         catch (FuseMountException e) {
@@ -103,8 +121,12 @@ public class App {
     
       static String
     combineOpts(Map<String,String> opts) {
+        var appOptions
+            = Stream.of(AppOptions.values())
+                .map(o -> o.toString())
+                .collect(Collectors.toSet());
         return opts.entrySet().stream()
-            .filter(e -> !e.getKey().equals(OPT_CACHE_DIR))
+            .filter(e -> !appOptions.contains(e.getKey()))
             .map(e -> {
                 if (e.getValue().isEmpty())
                     return e.getKey();
