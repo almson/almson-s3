@@ -1,6 +1,7 @@
 package net.almson.fuse;
 
 import java.nio.ByteBuffer;
+import net.almson.fuse.FuseErrorResponse.NotImplemented;
 import net.almson.fuse.FuseProtocol.*;
 
 /**
@@ -22,6 +23,8 @@ public interface RawFileSystem {
     default AttrOut setattr(InHeader requestHeader, SetattrIn request) { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut mkdir(InHeader requestHeader, MkdirIn request) { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut mknod(InHeader requestHeader, MknodIn request) { throw new FuseErrorResponse.NotImplemented(); }
+    default void unlink(InHeader requestHeader, UnlinkIn request) { throw new NotImplemented(); }
+    default void rmdir(InHeader requestHeader, RmdirIn request) { throw new NotImplemented(); }
     default OpenOut open(InHeader requestHeader, OpenIn request) { throw new FuseErrorResponse.NotImplemented(); }
     default void release(InHeader requestHeader, ReleaseIn request) { throw new FuseErrorResponse.NotImplemented(); }
     default void read(InHeader requestHeader, ReadIn request, ByteBuffer buffer) { throw new FuseErrorResponse.NotImplemented(); }

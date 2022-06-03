@@ -1,5 +1,6 @@
 package net.almson.fuse;
 
+import java.nio.file.attribute.PosixFileAttributes;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 import net.almson.util.Lazy;
@@ -79,4 +80,32 @@ public enum PosixModeBits {
     /** Is socket. */
     @Getter(lazy = true) @Accessors(fluent = true)
     private static final FlagSet<PosixModeBits> S_IFSOCK = FlagSet.of(S_IFREG, S_IFDIR); // 0140000
+       
+    public static FlagSet<PosixModeBits> of(PosixFileAttributes attr) {
+        var r = new FlagSet(PosixModeBits.class);
+        
+        if (attr.isRegularFile())
+            r.add(S_IFREG);
+        else if (attr.isDirectory())
+            r.add(S_IFDIR);
+        else if (attr.isSymbolicLink())
+            r.add(S_IFLNK);
+        else
+            throw new IllegalArgumentException("Must be one of regular, directory, or symlink");
+        
+        for (var perm : attr.permissions())
+            r.add(switch (perm) {
+                case OTHERS_EXECUTE -> S_IXOTH;
+                case OTHERS_WRITE -> S_IWOTH;
+                case OTHERS_READ -> S_IROTH;
+                case GROUP_EXECUTE -> S_IXGRP;
+                case GROUP_WRITE -> S_IWGRP;
+                case GROUP_READ -> S_IRGRP;
+                case OWNER_EXECUTE -> S_IXUSR;
+                case OWNER_WRITE -> S_IWUSR;
+                case OWNER_READ -> S_IRUSR;
+            });
+        
+        return r;
+    }
 }

@@ -291,6 +291,18 @@ public class FuseServer implements AutoCloseable {
                         log.debug("{}", request);
                         yield fs.mknod(requestHeader, request);
                     }
+                    case UNLINK -> {
+                        var request = new UnlinkIn(buffer);
+                        log.debug("{}", request);
+                        fs.unlink(requestHeader, request);
+                        yield Response.EMPTY;
+                    }
+                    case RMDIR -> {
+                        var request = new RmdirIn(buffer);
+                        log.debug("{}", request);
+                        fs.rmdir(requestHeader, request);
+                        yield Response.EMPTY;
+                    }
                     case FORGET -> {
                         var request = new ForgetIn(buffer);
                         log.debug("{}", request);
