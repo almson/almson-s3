@@ -46,10 +46,15 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
     private long elements = 0L;
 
     public FlagSet(FlagSet<E> other) {
+        if (other == EMPTY_FLAGSET) throw new UnsupportedOperationException("Can't clone FlagSet.none()");
         this.elementType = other.elementType;
         this.universe    = other.universe;
         this.is64bit     = other.is64bit;
         this.elements    = other.elements;
+    }
+    
+    public FlagSet(Class<E> elementType, FlagSet<E> other) {
+        this(elementType, other.elements);
     }
 
     FlagSet(Class<E> elementType) {
@@ -67,7 +72,7 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
     
     public static <E extends Enum<E>> FlagSet<E> of(E... elements) {
         if (elements.length == 0)
-            return none();
+            return (FlagSet<E>) EMPTY_FLAGSET;
         var clazz = (Class<E>)elements[0].getDeclaringClass();
         var fs = new FlagSet<E>(clazz);
         for (var element : elements)
@@ -84,15 +89,18 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
     }
 
     void addRange(E from, E to) {
+        if (this == EMPTY_FLAGSET) throw new UnsupportedOperationException("Can't add to FlagSet.none()");
         elements = (-1L >>>  (from.ordinal() - to.ordinal() - 1)) << from.ordinal();
     }
 
     void addAll() {
+        if (this == EMPTY_FLAGSET) throw new UnsupportedOperationException("Can't add to FlagSet.none()");
         if (universe.length != 0)
             elements = -1L >>> -universe.length;
     }
 
     void complement() {
+        if (this == EMPTY_FLAGSET) throw new UnsupportedOperationException("Can't add to FlagSet.none()");
         if (universe.length != 0) {
             elements = ~elements;
             elements &= -1L >>> -universe.length;  // Mask unused bits
@@ -201,8 +209,9 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
      * @throws NullPointerException if {@code e} is null
      */
     public @Override boolean add(E e) {
+        if (this == EMPTY_FLAGSET) throw new UnsupportedOperationException("Can't add to FlagSet.none()");
         long oldElements = elements;
-        elements |= (1L << ((Enum<?>)e).ordinal());
+        elements |= (1L << e.ordinal());
         return elements != oldElements;
     }
 
@@ -254,6 +263,7 @@ public class FlagSet<E extends Enum<E>> extends AbstractSet<E> {
      *     of its elements are null
      */
     public @Override boolean addAll(Collection<? extends E> c) {
+        if (this == EMPTY_FLAGSET) throw new UnsupportedOperationException("Can't add to FlagSet.none()");
         if (!(c instanceof FlagSet<?> es))
             return super.addAll(c);
 

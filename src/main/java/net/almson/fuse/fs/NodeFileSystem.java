@@ -334,7 +334,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         OpenResponse<TDirHandle> r = opendir(node, request.flags());
         long hid = createOpenHandleId(r.handle());
         
-        var flags = new FlagSet<>(r.flags());
+        var flags = new FlagSet<>(FileHandleFlag.class, r.flags());
         if (LISTING_TIMEOUT.equals(Time.MAX)) {
             flags.add(FuseProtocol.FileHandleFlag.KEEP_CACHE);
             flags.add(FuseProtocol.FileHandleFlag.CACHE_DIR);
