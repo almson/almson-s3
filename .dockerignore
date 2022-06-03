@@ -1,0 +1,14 @@
+.git/
+src/
+doc/
+.gitignore
+pom.xml
+nb-configuration.xml
+target/archive-tmp/
+target/classes/
+target/generated-sources/
+target/generated-test-sources/
+target/maven-archiver/
+target/test-classes/
+target/almson-s3-.*-full.jar
+temp/
