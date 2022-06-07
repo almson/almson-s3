@@ -427,7 +427,7 @@ public class FuseServer implements AutoCloseable {
             if (read == -1)
                 // Should we expect this?
                 throw new AssertionError("Received End-of-Stream when reading /dev/fuse");
-            log.trace("Read from /dev/fuse {} bytes", buffer.position());
+            log.trace("Read from /dev/fuse {} bytes", buf.position());
         } 
         catch (IOException e) { 
             throw FuseException.of(e);
@@ -437,7 +437,7 @@ public class FuseServer implements AutoCloseable {
       private void
     fuseWrite (ByteBuffer buf) throws FuseException {
         try {
-            log.trace("Writing to /dev/fuse {} bytes", buffer.remaining());
+            log.trace("Writing to /dev/fuse {} bytes", buf.remaining());
             var toWrite = buf.remaining();
             var wrote = fuse.write(buf);
             if (wrote == -1)

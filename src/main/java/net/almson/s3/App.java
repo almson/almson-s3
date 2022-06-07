@@ -53,7 +53,8 @@ public class App {
         FuseServer fuse;
         try {
             log.info ("Mounting to " + mountPath);
-            Files.createDirectories(mountPath);
+            if (!Files.exists(mountPath))
+                Files.createDirectories(mountPath);
 //            var fs = new NullFS();
 //            var fs = new HelloFS();
 //            var fs = new MemoryFS();
