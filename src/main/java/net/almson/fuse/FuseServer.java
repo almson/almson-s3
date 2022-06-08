@@ -2,19 +2,26 @@ package net.almson.fuse;
 
 import com.sun.jna.Library;
 import com.sun.jna.Native;
+import com.sun.jna.ptr.LongByReference;
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.ByteChannel;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import jnr.constants.platform.Errno;
 import lombok.extern.slf4j.Slf4j;
 import net.almson.fuse.FuseProtocol.*;
+import net.almson.util.Closer;
+import static net.almson.util.LoopUtils.range;
 import net.almson.util.NativeCommand;
 import net.almson.util.NativeCommandException;
 import net.almson.util.Tuple;
@@ -43,8 +50,20 @@ public class FuseServer implements AutoCloseable {
         this.fs = fs;
         this.mountPath = mountPath;
         
-        long fuseFd = openDevFuse();
-        mountNatively (fuseFd, mountPath, options +",rootmode=40000");
+        int sessionFd = openDevFuse(0);
+        mountNatively (sessionFd, mountPath, options +",rootmode=40000");
+        
+        for (int i : range(1, N_THREADS)) {
+            int workerFd = openDevFuse(i);
+            cloneFuseFD(sessionFd, workerFd);
+        }
+        
+        for (int i : range(N_THREADS)) {
+            threads[i] = new Thread(() -> {
+                runEventLoop(fuseChannels[i]);
+            });
+            threads[i].start();
+        }
 
 //        var res = openSocket();
 //        long fuseSocketFd = res.a;
@@ -55,7 +74,10 @@ public class FuseServer implements AutoCloseable {
     
       public @Override void
     close() throws FuseUnmountException {
-        closeDevFuse();
+//        for (int i : range(N_THREADS))
+//            threads[i].interrupt();
+        // We don't need to close threads
+        closeFuseChannels();
         unmountNatively (mountPath);
         log.info ("Filesystem has been unmounted");
     }
@@ -67,6 +89,37 @@ public class FuseServer implements AutoCloseable {
         int umount(String mountPath);
 //        int umount2(String mountPath, int flags);
 //        int syscall(int number, Object... args);
+        
+        static final int _IOC_NRBITS = 8;
+        static final int _IOC_TYPEBITS = 8;
+        
+        static final int _IOC_SIZEBITS = 14;
+        static final int _IOC_DIRBITS = 2;
+        
+        static final int _IOC_NRSHIFT = 0;
+        static final int _IOC_TYPESHIFT = _IOC_NRSHIFT+_IOC_NRBITS;
+        static final int _IOC_SIZESHIFT = _IOC_TYPESHIFT+_IOC_TYPEBITS;
+        static final int _IOC_DIRSHIFT = _IOC_SIZESHIFT+_IOC_SIZEBITS;
+        
+        static final int _IOC_NONE = 0;
+        static final int _IOC_WRITE = 1;
+        static final int _IOC_READ = 2;
+        
+        static int _IOC(int dir, int type, int nr, int size) {
+            return (dir << _IOC_DIRSHIFT) |
+                (type << _IOC_TYPESHIFT) |
+                (nr << _IOC_NRSHIFT) |
+                (size << _IOC_SIZESHIFT);
+        }
+        
+        static int _IOR(int type, int nr, int size) {
+            return _IOC(_IOC_READ, type, nr, size);
+        }
+        
+        static final int FUSE_DEV_IOC_MAGIC = 229;
+        static final long FUSE_DEV_IOC_CLONE = _IOR(FUSE_DEV_IOC_MAGIC, 0, Integer.BYTES);
+        
+        int ioctl(int fd, long command, LongByReference session_fd);
     }
     
         
@@ -79,22 +132,30 @@ public class FuseServer implements AutoCloseable {
     protected static final int BUFFER_SIZE = BUFFER_USEABLE_SIZE + MAX_HEADER_SIZE;
     
     protected final RawFileSystem fs;
+    protected volatile CountDownLatch run = new CountDownLatch(1);
     
     private final CStdLib c = (CStdLib)Native.load(CStdLib.class);;
     protected final Path mountPath;
-    protected ByteChannel fuse;
-    protected final ByteBuffer buffer = ByteBuffer.allocateDirect(BUFFER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+    
+    protected static final int N_THREADS = 128;
+    protected final Thread[] threads = new Thread[N_THREADS];
+    protected ByteChannel[] fuseChannels = new ByteChannel[N_THREADS];
     
     
-      private long
-    openDevFuse() throws FuseMountException {
+      public void
+    waitForUnmount() throws InterruptedException {
+        run.await();
+    }
+    
+      private int
+    openDevFuse(int index) throws FuseMountException {
         try {
             long pid = ProcessHandle.current().pid();
 //            Files.list(Path.of("/proc/"+pid+"/fd")).forEachOrdered(fd -> log.info(fd.toString()));
-            long guessedFd = Files.list(Path.of("/proc/"+pid+"/fd")).count();
+            int guessedFd = Math.toIntExact(Files.list(Path.of("/proc/"+pid+"/fd")).count());
             log.debug("Guessing that /dev/fuse filedescriptor is {}", guessedFd);
             var file = new java.io.RandomAccessFile(FUSE_DEVICE_PATH.toFile(), "rw");
-            fuse = file.getChannel();
+            fuseChannels[index] = file.getChannel();
             var javaFd = file.getFD();
             try {
 //                Field f = FileDescriptor.class.getDeclaredField("fd");
@@ -119,12 +180,23 @@ public class FuseServer implements AutoCloseable {
     }
     
       private void
-    closeDevFuse() throws FuseUnmountException {
-        try {
-            fuse.close();
+    cloneFuseFD(int sessionFd, int workerFd) throws FuseMountException {
+        Object[] args = { workerFd, CStdLib.FUSE_DEV_IOC_CLONE, new LongByReference(sessionFd) };
+        log.debug("Calling ioctl({}, {}, {})", args);
+        int res = c.ioctl((int)args[0], (long)args[1], (LongByReference)args[2]);
+        if (res != 0) {
+            var errno = Errno.valueOf(Native.getLastError());
+            throw FuseMountException.ofErrno(errno);
         }
-        catch(IOException e) {
-            throw FuseUnmountException.of (e);
+    }
+    
+      private void
+    closeFuseChannels() throws FuseUnmountException {
+        try {
+            Closer.close(fuseChannels);
+        }
+        catch(Exception e) {
+            throw new FuseUnmountException(e);
         }
     }
     
@@ -158,228 +230,251 @@ public class FuseServer implements AutoCloseable {
         }
     }
     
-      private Tuple<Long, ServerSocketChannel>
-    openSocket() throws FuseMountException {
-        try {
-            long pid = ProcessHandle.current().pid();
-//            Files.list(Path.of("/proc/"+pid+"/fd")).forEachOrdered(fd -> log.info(fd.toString()));
-            long fuseFd = Files.list(Path.of("/proc/"+pid+"/fd")).count();
-            
-//            fuse = FileChannel.open(FUSE_DEVICE_PATH, StandardOpenOption.READ, StandardOpenOption.WRITE /*, O_CLOEXEC*/);
-            var serverChannel = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
-            serverChannel.bind(UnixDomainSocketAddress.of("/tmp/almson-s3-socket"));
-            
-            log.debug("Guessing that /dev/fuse filedescriptor is {}", fuseFd);
-            return Tuple.of(fuseFd, serverChannel);
-        }
-        catch(IOException e) {
-            throw FuseMountException.of (e);
-        }
-    }
+//      private Tuple<Long, ServerSocketChannel>
+//    openSocket() throws FuseMountException {
+//        try {
+//            long pid = ProcessHandle.current().pid();
+////            Files.list(Path.of("/proc/"+pid+"/fd")).forEachOrdered(fd -> log.info(fd.toString()));
+//            long fuseFd = Files.list(Path.of("/proc/"+pid+"/fd")).count();
+//            
+////            fuse = FileChannel.open(FUSE_DEVICE_PATH, StandardOpenOption.READ, StandardOpenOption.WRITE /*, O_CLOEXEC*/);
+//            var serverChannel = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
+//            serverChannel.bind(UnixDomainSocketAddress.of("/tmp/almson-s3-socket"));
+//            
+//            log.debug("Guessing that /dev/fuse filedescriptor is {}", fuseFd);
+//            return Tuple.of(fuseFd, serverChannel);
+//        }
+//        catch(IOException e) {
+//            throw FuseMountException.of (e);
+//        }
+//    }
+//    
+//      private void
+//    mountUser(long fd, Path mountPoint, String... kernelOptions) throws FuseMountException {
+////        int uid = c.getuid();
+////        int gid = c.getgid();
+//        String[] args 
+//                = {"-o", "fsname="+fs.name()+","+String.join(",", kernelOptions)
+//                  , mountPoint.toString() };
+//        log.debug("Calling fusermount {} {} {}", (Object[])args);
+//        try {
+//            NativeCommand.fromArguments("fusermount", args)
+//                    .withEnvironmentVariable("_FUSE_COMMFD", fd)
+//                    .execute();
+//        }
+//        catch (NativeCommandException e) {
+//            throw new FuseMountException(e);
+//        }
+//    }
+//    
+//      private void
+//    acceptSocket(ServerSocketChannel serverChannel) throws FuseMountException {
+//        try {
+//            fuse = serverChannel.accept();
+//        }
+//        catch(IOException e) {
+//            throw FuseMountException.of (e);
+//        }
+//    }
     
       private void
-    mountUser(long fd, Path mountPoint, String... kernelOptions) throws FuseMountException {
-//        int uid = c.getuid();
-//        int gid = c.getgid();
-        String[] args 
-                = {"-o", "fsname="+fs.name()+","+String.join(",", kernelOptions)
-                  , mountPoint.toString() };
-        log.debug("Calling fusermount {} {} {}", (Object[])args);
-        try {
-            NativeCommand.fromArguments("fusermount", args)
-                    .withEnvironmentVariable("_FUSE_COMMFD", fd)
-                    .execute();
-        }
-        catch (NativeCommandException e) {
-            throw new FuseMountException(e);
-        }
-    }
-    
-      private void
-    acceptSocket(ServerSocketChannel serverChannel) throws FuseMountException {
-        try {
-            fuse = serverChannel.accept();
-        }
-        catch(IOException e) {
-            throw FuseMountException.of (e);
-        }
-    }
-    
-      public void
-    runEventLoop() throws FuseException {
-        var run = true;
-        while (run)
+    runEventLoop(ByteChannel fuseChannel) {
+        var buffer = ByteBuffer.allocateDirect(BUFFER_SIZE).order(ByteOrder.LITTLE_ENDIAN);
+        while (run.getCount() > 0)
         {
-            log.debug("---");
-            
-            buffer.clear();
-            fuseRead (buffer);
-            
-            buffer.flip();
-
-            var requestHeader = new InHeader(buffer);
-            log.debug("{}", requestHeader);
-
             try {
-                var response = switch (requestHeader.opcode()) {
-                    case INIT -> {
-                        var request = new InitIn(buffer);
-                        log.debug("{}", request);
-                        yield fs.init(requestHeader, request, PAGE_SIZE, MAX_PAGES);
-                    }
-                    case GETATTR -> {
-                        var request = new GetattrIn(buffer);
-                        log.debug("{}", request);
-                        yield fs.getattr(requestHeader, request);
-                    }
-                    case SETATTR -> {
-                        var request = new SetattrIn(buffer);
-                        log.debug("{}", request);
-                        yield fs.setattr(requestHeader, request);
-                    }
-                    case MKDIR -> {
-                        var request = new MkdirIn(buffer);
-                        log.debug("{}", request);
-                        yield fs.mkdir(requestHeader, request);
-                    }
-                    case OPENDIR -> {
-                        var request = new OpenIn(buffer);
-                        log.debug("{}", request);
-                        yield fs.opendir(requestHeader, request);
-                    }
-                    case READDIR -> {
-                        var request = new ReadIn(buffer, ReaddirFlag.class);
-                        log.debug("{}", request);
-                        buffer.clear()
-                              .position(OutHeader.SIZE)
-                              .limit(OutHeader.SIZE + request.size());
-                        fs.readdir(requestHeader, request, buffer);
-                        var nReadBytes = buffer.position() - OutHeader.SIZE;
-                        yield new ReadOut(nReadBytes);
-                    }
-                    case READDIRPLUS -> {
-                        var request = new ReadIn(buffer, ReaddirFlag.class);
-                        log.debug("{}", request);
-                        buffer.clear()
-                              .position(OutHeader.SIZE)
-                              .limit(OutHeader.SIZE + request.size());
-                        fs.readdirplus(requestHeader, request, buffer);
-                        var nReadBytes = buffer.position() - OutHeader.SIZE;
-                        yield new ReadOut(nReadBytes);
-                    }
-                    case RELEASEDIR -> {
-                        var request = new ReleaseIn(buffer);
-                        log.debug("{}", request);
-                        fs.releasedir(requestHeader, request);
-                        yield Response.EMPTY;
-                    }
-                    case LOOKUP -> {
-                        var request = new LookupIn(buffer);
-                        log.debug("{}", request);
-                        yield fs.lookup(requestHeader, request);
+                if (Thread.interrupted())
+                    throw new InterruptedException();
+                
+                log.debug("---");
 
-                    }
-                    case CREATE -> {
-                        var request = new CreateIn(buffer);
-                        log.debug("{}, Flags: 0%o, Mode: 0%o, Umask: 0%o"
-                                , request, request.flags().intValue()
-                                , request.mode().intValue(), request.umask());
-                        yield fs.create(requestHeader, request);
-                    }
-                    case MKNOD -> {
-                        var request = new MknodIn(buffer);
-                        log.debug("{}", request);
-                        yield fs.mknod(requestHeader, request);
-                    }
-                    case UNLINK -> {
-                        var request = new UnlinkIn(buffer);
-                        log.debug("{}", request);
-                        fs.unlink(requestHeader, request);
-                        yield Response.EMPTY;
-                    }
-                    case RMDIR -> {
-                        var request = new RmdirIn(buffer);
-                        log.debug("{}", request);
-                        fs.rmdir(requestHeader, request);
-                        yield Response.EMPTY;
-                    }
-                    case FORGET -> {
-                        var request = new ForgetIn(buffer);
-                        log.debug("{}", request);
-                        try {
-                            fs.forget(requestHeader, request);
+                buffer.clear();
+                fuseRead (fuseChannel, buffer);
+
+                buffer.flip();
+
+                var requestHeader = new InHeader(buffer);
+                log.debug("{}", requestHeader);
+
+                try {
+                    var response = switch (requestHeader.opcode()) {
+                        case INIT -> {
+                            var request = new InitIn(buffer);
+                            log.debug("{}", request);
+                            yield fs.init(requestHeader, request, PAGE_SIZE, MAX_PAGES);
                         }
-                        catch (FuseErrorResponse e) {
-                            log.error("FORGET should not return a response or throw FuseErrorResponse");
+                        case GETATTR -> {
+                            var request = new GetattrIn(buffer);
+                            log.debug("{}", request);
+                            yield fs.getattr(requestHeader, request);
                         }
-                        yield null; // no response
-                    }
-                    case BATCH_FORGET -> {
-                        var request = new BatchForgetIn(buffer);
-                        log.debug("{}", request);
-                        try {
-                            fs.batchforget(requestHeader, request);
+                        case SETATTR -> {
+                            var request = new SetattrIn(buffer);
+                            log.debug("{}", request);
+                            yield fs.setattr(requestHeader, request);
                         }
-                        catch (FuseErrorResponse e) {
-                            log.error("BATCH_FORGET should not return a response or throw FuseErrorResponse");
+                        case MKDIR -> {
+                            var request = new MkdirIn(buffer);
+                            log.debug("{}", request);
+                            yield fs.mkdir(requestHeader, request);
                         }
-                        yield null; // no response
-                    }
-                    case OPEN -> {
-                        var request = new OpenIn(buffer);
-                        log.debug("{}", request);
-                        yield fs.open(requestHeader, request);
-                    }
-                    case RELEASE -> {
-                        var request = new ReleaseIn(buffer);
-                        log.debug("{}", request);
-                        fs.release(requestHeader, request);
-                        yield Response.EMPTY;
-                    }
-                    case READ -> {
-                        var request = new ReadIn(buffer, ReadFlag.class);
-                        log.debug("{}", request);
-                        buffer.clear();
-                        buffer.position(OutHeader.SIZE).limit(buffer.position() + request.size());
-                        fs.read(requestHeader, request, buffer);
-                        var nReadBytes = buffer.position() - OutHeader.SIZE;
-                        yield new ReadOut(nReadBytes);
-                    }
-                    case WRITE -> {
-                        var request = new WriteIn(buffer);
-                        log.debug("{}", request);
-                        var start = buffer.position();
-                        buffer.limit(buffer.position() + request.size());
-                        fs.write(requestHeader, request, buffer);
-                        var nWrittenBytes = buffer.position() - start;
-                        yield new WriteOut(nWrittenBytes, 0);
-                    }
-                    case FLUSH -> {
-                        var request = new FlushIn(buffer);
-                        log.debug("{}", request);
-                        fs.flush(requestHeader, request);
-                        yield Response.EMPTY;
-                    }
-                    case DESTROY -> {
-                        run = false;
-                        yield null;  // no response
-                    }
-                    default -> throw new FuseErrorResponse.NotImplemented();
-                };
-                sendResponse(response, requestHeader, buffer);
+                        case OPENDIR -> {
+                            var request = new OpenIn(buffer);
+                            log.debug("{}", request);
+                            yield fs.opendir(requestHeader, request);
+                        }
+                        case READDIR -> {
+                            var request = new ReadIn(buffer, ReaddirFlag.class);
+                            log.debug("{}", request);
+                            buffer.clear()
+                                  .position(OutHeader.SIZE)
+                                  .limit(OutHeader.SIZE + request.size());
+                            fs.readdir(requestHeader, request, buffer);
+                            var nReadBytes = buffer.position() - OutHeader.SIZE;
+                            yield new ReadOut(nReadBytes);
+                        }
+                        case READDIRPLUS -> {
+                            var request = new ReadIn(buffer, ReaddirFlag.class);
+                            log.debug("{}", request);
+                            buffer.clear()
+                                  .position(OutHeader.SIZE)
+                                  .limit(OutHeader.SIZE + request.size());
+                            fs.readdirplus(requestHeader, request, buffer);
+                            var nReadBytes = buffer.position() - OutHeader.SIZE;
+                            yield new ReadOut(nReadBytes);
+                        }
+                        case RELEASEDIR -> {
+                            var request = new ReleaseIn(buffer);
+                            log.debug("{}", request);
+                            fs.releasedir(requestHeader, request);
+                            yield Response.EMPTY;
+                        }
+                        case LOOKUP -> {
+                            var request = new LookupIn(buffer);
+                            log.debug("{}", request);
+                            yield fs.lookup(requestHeader, request);
+
+                        }
+                        case CREATE -> {
+                            var request = new CreateIn(buffer);
+                            log.debug("{}, Flags: 0%o, Mode: 0%o, Umask: 0%o"
+                                    , request, request.flags().intValue()
+                                    , request.mode().intValue(), request.umask());
+                            yield fs.create(requestHeader, request);
+                        }
+                        case MKNOD -> {
+                            var request = new MknodIn(buffer);
+                            log.debug("{}", request);
+                            yield fs.mknod(requestHeader, request);
+                        }
+                        case UNLINK -> {
+                            var request = new UnlinkIn(buffer);
+                            log.debug("{}", request);
+                            fs.unlink(requestHeader, request);
+                            yield Response.EMPTY;
+                        }
+                        case RMDIR -> {
+                            var request = new RmdirIn(buffer);
+                            log.debug("{}", request);
+                            fs.rmdir(requestHeader, request);
+                            yield Response.EMPTY;
+                        }
+                        case FORGET -> {
+                            var request = new ForgetIn(buffer);
+                            log.debug("{}", request);
+                            try {
+                                fs.forget(requestHeader, request);
+                            }
+                            catch (FuseErrorResponse e) {
+                                log.error("FORGET should not return a response or throw FuseErrorResponse");
+                            }
+                            yield null; // no response
+                        }
+                        case BATCH_FORGET -> {
+                            var request = new BatchForgetIn(buffer);
+                            log.debug("{}", request);
+                            try {
+                                fs.batchforget(requestHeader, request);
+                            }
+                            catch (FuseErrorResponse e) {
+                                log.error("BATCH_FORGET should not return a response or throw FuseErrorResponse");
+                            }
+                            yield null; // no response
+                        }
+                        case OPEN -> {
+                            var request = new OpenIn(buffer);
+                            log.debug("{}", request);
+                            yield fs.open(requestHeader, request);
+                        }
+                        case RELEASE -> {
+                            var request = new ReleaseIn(buffer);
+                            log.debug("{}", request);
+                            fs.release(requestHeader, request);
+                            yield Response.EMPTY;
+                        }
+                        case READ -> {
+                            var request = new ReadIn(buffer, ReadFlag.class);
+                            log.debug("{}", request);
+                            buffer.clear();
+                            buffer.position(OutHeader.SIZE).limit(buffer.position() + request.size());
+                            fs.read(requestHeader, request, buffer);
+                            var nReadBytes = buffer.position() - OutHeader.SIZE;
+                            yield new ReadOut(nReadBytes);
+                        }
+                        case WRITE -> {
+                            var request = new WriteIn(buffer);
+                            log.debug("{}", request);
+                            var start = buffer.position();
+                            buffer.limit(buffer.position() + request.size());
+                            fs.write(requestHeader, request, buffer);
+                            var nWrittenBytes = buffer.position() - start;
+                            yield new WriteOut(nWrittenBytes, 0);
+                        }
+                        case FLUSH -> {
+                            var request = new FlushIn(buffer);
+                            log.debug("{}", request);
+                            fs.flush(requestHeader, request);
+                            yield Response.EMPTY;
+                        }
+                        case DESTROY -> {
+                            run.countDown();
+                            yield null;  // no response
+                        }
+                        default -> throw new FuseErrorResponse.NotImplemented();
+                    };
+                    writeResponse(response, requestHeader, buffer);
+                }
+                catch (FuseErrorResponse.NotImplemented e) {
+                    log.info("Unimplemented operation " + requestHeader.opcode());
+                    writeErrorResponse(e.error, requestHeader, buffer);
+                }
+                catch (FuseErrorResponse e) {
+                    writeErrorResponse(e.error, requestHeader, buffer);
+                }
+
+                fuseWrite(fuseChannel, buffer);
             }
-            catch (FuseErrorResponse.NotImplemented e) {
-                log.info("Unimplemented operation " + requestHeader.opcode());
-                sendErrorResponse(e.error, requestHeader, buffer);
+            catch (InterruptedException e) {
+                log.debug("Thread interrupted");
+                run.countDown();
             }
-            catch (FuseErrorResponse e) {
-                sendErrorResponse(e.error, requestHeader, buffer);
+            catch (FuseUnmountedException e) {
+//                log.debug("Filesystem unmounted (thrown inside thread)");
+                run.countDown();
+            }
+            catch (FuseException e) {
+                log.error("Error", e);
+                run.countDown();
+            }
+            catch (Throwable e) {
+                log.error("Fatal error", e);
+                run.countDown();
             }
         }
     }
     
       private void
-    sendResponse(Response response, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
+    writeResponse(Response response, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
         if (response == null)
             // Request doesn't need a response
             return;
@@ -388,14 +483,12 @@ public class FuseServer implements AutoCloseable {
         writeOkResponseHeader(response.responseSize(), requestHeader.unique(), buffer);
         writeResponseBody(response, buffer);
         buffer.flip();
-        fuseWrite(buffer);
     }
       private void
-    sendErrorResponse(int error, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
+    writeErrorResponse(int error, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
         buffer.clear();
         writeErrorResponseHeader(error, requestHeader.unique(), buffer);
         buffer.flip();
-        fuseWrite(buffer);
     }
     
       private static void
@@ -421,21 +514,21 @@ public class FuseServer implements AutoCloseable {
     }
     
       private void
-    fuseRead (ByteBuffer buf) throws FuseException {
+    fuseRead (ByteChannel fuse, ByteBuffer buf) throws FuseException {
         try {
             var read = fuse.read(buf);
             if (read == -1)
                 // Should we expect this?
                 throw new AssertionError("Received End-of-Stream when reading /dev/fuse");
             log.trace("Read from /dev/fuse {} bytes", buf.position());
-        } 
+        }
         catch (IOException e) { 
             throw FuseException.of(e);
         }
     }
     
       private void
-    fuseWrite (ByteBuffer buf) throws FuseException {
+    fuseWrite (ByteChannel fuse, ByteBuffer buf) throws FuseException {
         try {
             log.trace("Writing to /dev/fuse {} bytes", buf.remaining());
             var toWrite = buf.remaining();

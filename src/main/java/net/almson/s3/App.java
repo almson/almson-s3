@@ -83,16 +83,21 @@ public class App {
         }));
         
         try {
-            fuse.runEventLoop();
+            fuse.waitForUnmount();
         }
-        catch (FuseUnmountedException e) {
-//            log.info ("Filesystem unmounted externally");
+        catch (InterruptedException e) {
+            log.info("Interrupted?");  // probably need to not return to allow unmount
             return;
         }
-        catch (FuseException e) {
-            log.error ("Error", e);
-            return;
-        }
+//        catch (FuseUnmountedException e) {
+////            log.info ("Filesystem unmounted externally");
+//            return;
+//        }
+//        catch (FuseException e) {
+//            log.error ("Error", e);
+//            return;
+//        }
+        log.info ("Filesystem unmounted (in app)");
     }
     
       static Map<String,String>
