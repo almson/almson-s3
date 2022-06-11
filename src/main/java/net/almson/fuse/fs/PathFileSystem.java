@@ -112,6 +112,12 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         }
     }
     
+      public @Override void 
+    forget(InHeader requestHeader, ForgetIn request) { }
+    
+      public @Override void
+    batchforget(InHeader requestHeader, BatchForgetIn request) { }
+    
       public final @Override AttrOut
     getattr(InHeader requestHeader, GetattrIn request) {
         long nodeid = requestHeader.nodeid();

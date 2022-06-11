@@ -17,8 +17,8 @@ public interface RawFileSystem {
     
     default InitOut init(InHeader requestHeader, InitIn request, int pageSize, short maxPages) { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut lookup(InHeader requestHeader, LookupIn request) { throw new FuseErrorResponse.NotImplemented(); }
-    default void forget(InHeader requestHeader, ForgetIn request) { }
-    default void batchforget(InHeader requestHeader, BatchForgetIn request) { }
+    default void forget(InHeader requestHeader, ForgetIn request) { throw new NotImplemented(); }
+    default void batchforget(InHeader requestHeader, BatchForgetIn request) { throw new NotImplemented(); }
     default AttrOut getattr(InHeader requestHeader, GetattrIn request) { throw new FuseErrorResponse.NotImplemented(); }
     default AttrOut setattr(InHeader requestHeader, SetattrIn request) { throw new FuseErrorResponse.NotImplemented(); }
     default EntryOut mkdir(InHeader requestHeader, MkdirIn request) { throw new FuseErrorResponse.NotImplemented(); }
@@ -35,4 +35,5 @@ public interface RawFileSystem {
     default void readdir(InHeader requestHeader, ReadIn request, ByteBuffer out) { throw new FuseErrorResponse.NotImplemented(); }
     default void readdirplus(InHeader requestHeader, ReadIn request, ByteBuffer out) { throw new FuseErrorResponse.NotImplemented(); }
     default CreateOut create(InHeader requestHeader, CreateIn request) { throw new FuseErrorResponse.NotImplemented(); }
+    default void interrupt(InHeader requestHeader, InterruptIn request) { throw new NotImplemented(); }
 }

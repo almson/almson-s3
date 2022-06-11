@@ -385,6 +385,9 @@ public class FuseServer implements AutoCloseable {
                             try {
                                 fs.forget(requestHeader, request);
                             }
+                            catch (FuseErrorResponse.NotImplemented e) {
+                                log.info("Unimplemented operation " + requestHeader.opcode());
+                            }
                             catch (FuseErrorResponse e) {
                                 log.error("FORGET should not return a response or throw FuseErrorResponse");
                             }
@@ -435,6 +438,19 @@ public class FuseServer implements AutoCloseable {
                             log.debug("{}", request);
                             fs.flush(requestHeader, request);
                             yield Response.EMPTY;
+                        }
+                        case INTERRUPT -> {
+                            var request = new InterruptIn(buffer);
+                            try {
+                                fs.interrupt(requestHeader, request);
+                            }
+                            catch (FuseErrorResponse.NotImplemented e) {
+                                log.info("Unimplemented operation " + requestHeader.opcode());
+                            }
+                            catch (FuseErrorResponse e) {
+                                log.error("INTERRUPT should not return a response or throw FuseErrorResponse");
+                            }
+                            yield null;  // unsupported; no response
                         }
                         case DESTROY -> {
                             run.countDown();
