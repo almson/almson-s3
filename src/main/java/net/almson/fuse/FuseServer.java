@@ -439,6 +439,9 @@ public class FuseServer implements AutoCloseable {
                             fs.flush(requestHeader, request);
                             yield Response.EMPTY;
                         }
+                        case STATFS -> {
+                            yield fs.statfs();
+                        }
                         case INTERRUPT -> {
                             var request = new InterruptIn(buffer);
                             try {

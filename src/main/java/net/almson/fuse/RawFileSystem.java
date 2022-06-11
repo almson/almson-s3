@@ -16,6 +16,7 @@ public interface RawFileSystem {
     String subtype();
     
     default InitOut init(InHeader requestHeader, InitIn request, int pageSize, short maxPages) { throw new FuseErrorResponse.NotImplemented(); }
+    default StatfsOut statfs() { return StatfsOut.ZERO; }
     default EntryOut lookup(InHeader requestHeader, LookupIn request) { throw new FuseErrorResponse.NotImplemented(); }
     default void forget(InHeader requestHeader, ForgetIn request) { throw new NotImplemented(); }
     default void batchforget(InHeader requestHeader, BatchForgetIn request) { throw new NotImplemented(); }

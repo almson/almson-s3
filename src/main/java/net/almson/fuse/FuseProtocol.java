@@ -226,12 +226,14 @@ public final class FuseProtocol {
         long    ffree,
         int     bsize,
         int     namelen,
-        int     frsize,
-        int     padding
-//        int     spare[6];
+        int     frsize
+//        int     padding,
+//        int     spare[6],
     )
     {
-        final static int SIZE = 16;
+        public final static Kstatfs ZERO = new Kstatfs(0, 0, 0, 0, 0, 0, 0, 0);
+        
+        final static int SIZE = 80;
         public void write (ByteBuffer buf) {
             buf.putLong(blocks);
             buf.putLong(bfree);
@@ -241,7 +243,10 @@ public final class FuseProtocol {
             buf.putInt(bsize);
             buf.putInt(namelen);
             buf.putInt(frsize);
-            buf.putInt(padding);
+            buf.putInt(0);
+            buf.putLong(0);
+            buf.putLong(0);
+            buf.putLong(0);
         }
     }
 
@@ -1166,6 +1171,8 @@ public final class FuseProtocol {
     )
         implements Response
     {
+        public final static StatfsOut ZERO = new StatfsOut(Kstatfs.ZERO);
+        
         final static int SIZE = 0;
         public @Override int responseSize() { return SIZE + Kstatfs.SIZE; }
         public @Override void write (ByteBuffer buf) {
