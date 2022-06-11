@@ -475,13 +475,11 @@ public class FuseServer implements AutoCloseable {
     
       private void
     writeResponse(Response response, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
-        if (response == null)
-            // Request doesn't need a response
-            return;
-            
         buffer.clear();
-        writeOkResponseHeader(response.responseSize(), requestHeader.unique(), buffer);
-        writeResponseBody(response, buffer);
+        if (response != null) {
+            writeOkResponseHeader(response.responseSize(), requestHeader.unique(), buffer);
+            writeResponseBody(response, buffer);
+        }
         buffer.flip();
     }
       private void
@@ -529,6 +527,9 @@ public class FuseServer implements AutoCloseable {
     
       private void
     fuseWrite (ByteChannel fuse, ByteBuffer buf) throws FuseException {
+        if (buf.remaining() == 0)
+            return;
+        
         try {
             log.trace("Writing to /dev/fuse {} bytes", buf.remaining());
             var toWrite = buf.remaining();
