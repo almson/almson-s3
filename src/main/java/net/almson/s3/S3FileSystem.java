@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.text.NumberFormat;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -222,7 +223,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         var r = headDirectory(path);
         
         if (r.error != null) {
-            log.error("S3 Error", r.error);
+            log.error("Listing of `"+path+"` failed", r.error);
             throw new FuseErrorResponse.IO();
         }
         
@@ -417,6 +418,8 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
       protected @Override List<NodeDirectoryEntry>
     readdir(S3DirectoryNode node, S3DirectoryHandle handle, long offset, boolean includeAttr) {
+        var start = Time.now();
+        
         if (offset == 2)
             return List.of();
         
@@ -464,6 +467,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
                 listing.add (new NodeDirectoryEntry (childNode, res.isTruncated() ? 1 : 2));
             }
             
+            log.debug("Listing of dir `{}` {}ms", node.fullPath, Time.now().minus(start).toMillis());
             return listing;
         }
         catch (S3Exception|SdkClientException e) {
@@ -475,18 +479,22 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
     record HeadObjectResult(HeadObjectResponse obj, S3Exception error) {}
     record HeadDirectoryResult(boolean found, S3Exception error) {}
+    NumberFormat MS_FORMAT = NumberFormat.getNumberInstance();
     
       HeadObjectResult
     headObject(String path, String etag) {
+        var start = Time.now();
         try {
             var req = HeadObjectRequest.builder()
                 .bucket(bucket)
                 .key(path)
                 .ifNoneMatch(etag);
             var obj = client.headObject(req.build());
+            log.debug("Check if obj `{}` exists {}ms (exists)", path, MS_FORMAT.format(Time.now().minus(start).toMillis()));
             return new HeadObjectResult(obj, null);
         }
         catch (S3Exception e) {
+            log.debug("Check if obj `{}` exists {}ms (not found)", path, MS_FORMAT.format(Time.now().minus(start).toMillis()));
             return new HeadObjectResult(null, e);
         }
         catch (SdkClientException e) {
@@ -497,14 +505,18 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
       HeadDirectoryResult
     headDirectory(String path) {
+        var start = Time.now();
         try {
             var req = ListObjectsV2Request.builder()
                 .bucket(bucket)
                 .prefix(path.isBlank() ? "" : path + "/")
                 .maxKeys(1);
             var obj = client.listObjectsV2(req.build());
-            if (obj.contents().isEmpty())
+            if (obj.contents().isEmpty()) {
+                log.debug("Check if dir `{}` exists {}ms (not found)", path, MS_FORMAT.format(Time.now().minus(start).toMillis()));
                 return new HeadDirectoryResult(false, null);
+            }
+            log.debug("Check if dir `{}` exists {}ms (found)", path, MS_FORMAT.format(Time.now().minus(start).toMillis()));
             return new HeadDirectoryResult(true, null);
         }
         catch (S3Exception e) {
@@ -518,6 +530,8 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
       S3Exception
     download(S3FileNode node) {
+        var start = Time.now();
+        var size = node.attr.size.get();
         try {
             var req = GetObjectRequest.builder()
                 .bucket(bucket)
@@ -530,9 +544,13 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             
             var obj = client.getObject(req.build(), node.cachePath);
             
+            var duration = Time.now().minus(start);
+            var speed = String.format("%,.0f", size/1024f/duration.toSeconds());
+            log.debug("Downloaded `{}` {}KB in {}ms, {}KB/s", node.fullPath, size/1024, MS_FORMAT.format(duration.toMillis()), speed);
             return null;
         }
         catch (S3Exception e) {
+            log.debug("Download of `{}` failed after {}ms", node.fullPath, MS_FORMAT.format(Time.now().minus(start).toMillis()));
             return e;
         }
         catch (SdkClientException e) {
@@ -543,6 +561,8 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
       S3Exception
     upload(S3FileNode node) {
+        var start = Time.now();
+        var size = wrapIOE("", () -> Files.size(node.cachePath));
         try {
             var req = PutObjectRequest.builder()
                 .bucket(bucket)
@@ -552,9 +572,13 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             node.etag = obj.eTag();
             node.version = obj.versionId();
             
+            var duration = Time.now().minus(start);
+            var speed = String.format("%,.0f", size/1024f/duration.toSeconds());
+            log.debug("Uploaded `{}` {}KB in {}ms, {}KB/s", node.fullPath, size/1024, MS_FORMAT.format(duration.toMillis()), speed);
             return null;
         }
         catch (S3Exception e) {
+            log.debug("Upload of `{}` failed after {}ms", node.fullPath, MS_FORMAT.format(Time.now().minus(start)));
             return e;
         }
         catch (SdkClientException e) {

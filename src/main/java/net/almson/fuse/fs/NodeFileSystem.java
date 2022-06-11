@@ -53,6 +53,21 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     protected TDirectoryNode mkdir(TDirectoryNode parentNode, String name, int mode) { throw new NotImplemented(); }
     protected OpenResponse<TDirHandle> opendir(TDirectoryNode node, FlagSet<LinuxOpenFlags> flags) { throw new NotImplemented(); }
     protected void releasedir(TDirectoryNode node, TDirHandle handle) { }
+    
+    /**
+     * Begins or continues listing a directory.
+     * This method is called one or more times with a handle returned by {@link #opendir}.
+     * To signal that the read has finished, return an empty list.
+     * 
+     * @param node directory node object
+     * @param handle handle returned by {@link #opendir}
+     * @param offset value of {@link NodeDirectoryEntry#next_off} of the last entry
+     *               returned in the previous call or 0 if this is the first call with the given handle.
+     * @param includeAttr hint whether it is required to set attributes in the returned node.
+     *               If false, attributes may nevertheless be set. If true, they must be set.
+     *               If attributes are not set, ensure that the subsequent {@link #lookup(String, Node) } will set them.
+     * @return 
+     */
     protected List<NodeDirectoryEntry> readdir(TDirectoryNode node, TDirHandle handle, long offset, boolean includeAttr) { throw new NotImplemented(); }
     
     
