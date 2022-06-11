@@ -1062,8 +1062,8 @@ public final class FuseProtocol {
         /** Opaque identifier that the kernel will use to refer to this resource. */
         long    fh,
         /** Bit mask of any number of the flags that indicate properties of this file handle to the kernel. */
-        FlagSet<FileHandleFlag> fileHandleFlags,
-        int     padding
+        FlagSet<FileHandleFlag> fileHandleFlags
+//        int     padding
     )
         implements Response
     {
@@ -1072,7 +1072,7 @@ public final class FuseProtocol {
         public @Override void write (ByteBuffer buf) {
             buf.putLong(fh);
             buf.putInt(fileHandleFlags.intValue());
-            buf.putInt(padding);
+            buf.putInt(0);
         }
     }
 
@@ -1151,8 +1151,8 @@ public final class FuseProtocol {
     }
 
     public record WriteOut (
-        int     size,
-        int     padding
+        int     size
+//        int     padding
     )
         implements Response
     {
@@ -1160,7 +1160,7 @@ public final class FuseProtocol {
         public @Override int responseSize() { return SIZE; }
         public @Override void write (ByteBuffer buf) {
             buf.putInt(size);
-            buf.putInt(padding);
+            buf.putInt(0);
         }
     }
 
@@ -1218,8 +1218,8 @@ public final class FuseProtocol {
     }
 
     public record GetxattrOut (
-        int     size,
-        int     padding
+        int     size
+//        int     padding
     )
         implements Response
     {
@@ -1227,7 +1227,7 @@ public final class FuseProtocol {
         public @Override int responseSize() { return SIZE; }
         public @Override void write (ByteBuffer buf) {
             buf.putInt(size);
-            buf.putInt(padding);
+            buf.putInt(0);
         }
     }
 
@@ -1468,8 +1468,8 @@ public final class FuseProtocol {
     }
 
     public record PollOut (
-        int     revents,
-        int     padding
+        int     revents
+//        int     padding
     )
         implements Response
     {
@@ -1477,7 +1477,7 @@ public final class FuseProtocol {
         public @Override int responseSize() { return SIZE; }
         public @Override void write (ByteBuffer buf) {
             buf.putInt(revents);
-            buf.putInt(padding);
+            buf.putInt(0);
         }
     }
 
@@ -1635,8 +1635,8 @@ public final class FuseProtocol {
 
     public record NotifyInvalEntryOut (
         long    parent,
-        int     namelen,
-        int     padding
+        int     namelen
+//        int     padding
     )
         implements Response
     {
@@ -1645,15 +1645,15 @@ public final class FuseProtocol {
         public @Override void write (ByteBuffer buf) {
             buf.putLong(parent);
             buf.putInt(namelen);
-            buf.putInt(padding);
+            buf.putInt(0);
         }
     }
 
     public record NotifyDeleteOut (
         long    parent,
         long    child,
-        int     namelen,
-        int     padding
+        int     namelen
+//        int     padding
     )
         implements Response
     {
@@ -1663,15 +1663,15 @@ public final class FuseProtocol {
             buf.putLong(parent);
             buf.putLong(child);
             buf.putInt(namelen);
-            buf.putInt(padding);
+            buf.putInt(0);
         }
     }
 
     public record NotifyStoreOut (
         long    nodeid,
         long    offset,
-        int     size,
-        int     padding
+        int     size
+//        int     padding
     )
         implements Response
     {
@@ -1681,7 +1681,7 @@ public final class FuseProtocol {
             buf.putLong(nodeid);
             buf.putLong(offset);
             buf.putInt(size);
-            buf.putInt(padding);
+            buf.putInt(0);
         }
     }
 
@@ -1689,8 +1689,8 @@ public final class FuseProtocol {
         long    notify_unique,
         long    nodeid,
         long    offset,
-        int     size,
-        int     padding
+        int     size
+//        int     padding
     )
         implements Response
     {
@@ -1701,7 +1701,7 @@ public final class FuseProtocol {
             buf.putLong(nodeid);
             buf.putLong(offset);
             buf.putInt(size);
-            buf.putInt(padding);
+            buf.putInt(0);
         }
     }
 

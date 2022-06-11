@@ -287,7 +287,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         
         long fh = createOpenHandleId(r.handle());
         
-        return new OpenOut (fh, r.flags(), 0);
+        return new OpenOut (fh, r.flags());
     }
     
       public final @Override void
@@ -355,7 +355,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
             flags.add(FuseProtocol.FileHandleFlag.CACHE_DIR);
         }
         
-        return new OpenOut(hid, flags, 0);
+        return new OpenOut(hid, flags);
     }
     
       public final @Override void 

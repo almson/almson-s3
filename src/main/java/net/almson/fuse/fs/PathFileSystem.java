@@ -151,7 +151,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
         OpenResponse<TDirHandle> r = opendir(path, request.flags());
         long fh = createFileHandleId(r.handle());
         
-        return new OpenOut(fh, r.flags(), 0);
+        return new OpenOut(fh, r.flags());
     }
     
       public final @Override void 
@@ -271,7 +271,7 @@ public abstract class PathFileSystem<TFileHandle, TDirHandle> implements RawFile
     openImpl(String path, FlagSet<LinuxOpenFlags> flags) {
         var r = open(path, flags);
         long fh = createFileHandleId(r.handle());
-        return new OpenOut (fh, r.flags(), 0);
+        return new OpenOut (fh, r.flags());
     }
     
       public final @Override void 

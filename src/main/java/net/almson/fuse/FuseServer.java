@@ -431,7 +431,7 @@ public class FuseServer implements AutoCloseable {
                             buffer.limit(buffer.position() + request.size());
                             fs.write(requestHeader, request, buffer);
                             var nWrittenBytes = buffer.position() - start;
-                            yield new WriteOut(nWrittenBytes, 0);
+                            yield new WriteOut(nWrittenBytes);
                         }
                         case FLUSH -> {
                             var request = new FlushIn(buffer);
