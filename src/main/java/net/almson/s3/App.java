@@ -61,7 +61,7 @@ public class App {
             log.info ("Using cache directory " + cachePath);
             // Delete existing files
             if (Files.exists(cachePath))
-                rmdir(cachePath);
+                cleardir(cachePath);
             Files.createDirectories(cachePath);
             var fs = new S3FileSystem(bucket, cachePath, readAfterWriteDelay, readAfterCreateDelay, listingDelay);
             fuse = new FuseServer (fs, mountPath, combineOpts(opts));
@@ -88,6 +88,9 @@ public class App {
         catch (InterruptedException e) {
             log.info("Interrupted?");  // probably need to not return to allow unmount
             return;
+        }
+        finally {
+            cleardir(cachePath);
         }
 //        catch (FuseUnmountedException e) {
 ////            log.info ("Filesystem unmounted externally");
@@ -130,12 +133,15 @@ public class App {
     }
     
       static void
-    rmdir(Path path) throws IOException {
+    cleardir(Path path) throws IOException {
         try (var dirStream = Files.walk(path)) {
             dirStream
                 .map(Path::toFile)
                 .sorted(Comparator.reverseOrder())
-                .forEach(File::delete);
+                .forEach(f -> {
+                    if (!f.toPath().equals(path))
+                        f.delete();
+                });
         }
     }
     
