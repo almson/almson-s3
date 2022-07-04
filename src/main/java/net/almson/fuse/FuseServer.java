@@ -442,6 +442,11 @@ public class FuseServer implements AutoCloseable {
                         case STATFS -> {
                             yield fs.statfs();
                         }
+                        case IOCTL -> {
+                            var request = new IoctlIn(buffer);
+                            log.info("{}", request);
+                            throw new FuseErrorResponse.NotImplemented();
+                        }
                         case INTERRUPT -> {
                             var request = new InterruptIn(buffer);
                             try {
