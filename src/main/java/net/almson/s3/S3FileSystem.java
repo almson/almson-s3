@@ -175,7 +175,6 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         else if (r.error.statusCode() == 304) {
             // not changed
             assert existingNode instanceof S3FileNode;
-            existingNode.incrementNLookup();
             return (S3FileNode) existingNode;
         }
         else if (r.error.statusCode() == 404)
@@ -239,10 +238,8 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             return null;
         }
         
-        if (existingNode instanceof DirectoryNode) {
-            existingNode.incrementNLookup();
+        if (existingNode instanceof DirectoryNode)
             return (S3DirectoryNode) existingNode;
-        }
         
         // directory is new
         return lookupOrCreateNode(path, id 

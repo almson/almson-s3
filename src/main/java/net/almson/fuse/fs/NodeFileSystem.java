@@ -113,7 +113,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
             , InitFlag.DO_READDIRPLUS);  // no InitFlag.READDIRPLUS_AUTO
     
     protected abstract static @NonFinal @Value class Node implements AutoCloseable {
-          public void
+          protected void
         incrementNLookup() {
             nlookup.incrementAndGet();
         }
@@ -129,7 +129,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         public String fullPath;
         public Attributes attr;
         private ReentrantLock lock = new ReentrantLock();
-        private AtomicLong nlookup = new AtomicLong(1);
+        private AtomicLong nlookup = new AtomicLong(0);
     }
     
     protected static @NonFinal @Value class DirectoryNode extends Node {
@@ -191,6 +191,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         @Cleanup var existingNode = lookupAndLockNode(path);
         try {
             var node = lookup(path, existingNode);
+            node.incrementNLookup();
             return toEntryOut(node);
         }
         catch (FuseErrorResponse.DoesntExist e) {
@@ -218,14 +219,15 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     forgetImpl(long nodeid, long nlookup) {
         @Cleanup final var node = getAndLockNode(nodeid);
         var nlookupRemaining = node.nlookup.addAndGet(-nlookup);
-        if (nlookupRemaining == 0)
+        if (nlookupRemaining <= 0)
             try {
+                if (nlookupRemaining < 0)
+                    log.warn("nlookup {} less than 0", node.nlookup.get());
                 log.debug("Deleting nodeid {}", node.id);
                 forget(node);
             }
             finally {
-                pathToNode.remove(node.fullPath);
-                nodeIdToNode.remove(node.id);
+                removeNode(node);
             }
     }
     
@@ -270,6 +272,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
             throw new FuseErrorResponse.Exists();
         
         var r = create(parentNode, request.filename(), request.mode());
+        r.node().incrementNLookup();
         
         var flags = new FlagSet(request.flags());
         flags.add(LinuxOpenFlags.O_CREAT);
@@ -342,6 +345,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         var parent = (TDirectoryNode) getNode(requestHeader.nodeid());
         
         var node = mkdir(parent, request.dirname(), request.mode());
+        node.incrementNLookup();
         
         return toEntryOut(node);
     }
@@ -403,6 +407,9 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
             entries.add(new NodeDirectoryEntry (DOUBLEDOT_NODE, Long.MAX_VALUE));
         }
         entries.addAll (readdir(node, handle, request.offset(), includeAttr));
+        
+        for (var entry : entries)
+            entry.node().incrementNLookup();
         
         var remainder = writeDirents(out, entries, includeAttr);
         if (remainder != null)
@@ -525,6 +532,12 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
                 node = existing;
         }
         return node;
+    }
+    
+      protected <TNode extends Node> void
+    removeNode(TNode node) {
+        pathToNode.remove(node.fullPath);
+        nodeIdToNode.remove(node.id);
     }
     
       long
