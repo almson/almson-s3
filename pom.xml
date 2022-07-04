@@ -282,7 +282,8 @@
                             <descriptorRefs>
                                 <descriptorRef>jar-with-dependencies</descriptorRef>
                             </descriptorRefs>
-                            <finalName>${project.artifactId}-${git.commit.id.describe}-full</finalName>
+                            <finalName>${project.artifactId}-full</finalName>
+<!--                            <finalName>${project.artifactId}-${git.commit.id.describe}-full</finalName>-->
                             <appendAssemblyId>false</appendAssemblyId>
                             <recompressZippedFiles>false</recompressZippedFiles>
                         </configuration>

@@ -494,7 +494,10 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             return new HeadObjectResult(obj, null);
         }
         catch (S3Exception e) {
-            log.debug("Check if obj `{}` exists {}ms (not found)", path, MS_FORMAT.format(Time.now().minus(start).toMillis()));
+            if (e.statusCode() == 304)
+                log.debug("Check if obj `{}` exists {}ms (exists, cached)", path, MS_FORMAT.format(Time.now().minus(start).toMillis()));
+            else
+                log.debug("Check if obj `{}` exists {}ms (not found)", path, MS_FORMAT.format(Time.now().minus(start).toMillis()));
             return new HeadObjectResult(null, e);
         }
         catch (SdkClientException e) {
