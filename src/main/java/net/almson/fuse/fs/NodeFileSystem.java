@@ -48,6 +48,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     protected void write(TFileNode node, TFileHandle handle, long offset, ByteBuffer buf) { throw new NotImplemented(); }
     protected void truncate(TFileNode node, long size) { throw new NotImplemented(); }
     protected void flush(TFileNode node, TFileHandle handle) { throw new NotImplemented(); }
+    protected void unlink(Node node) { throw new NotImplemented(); }
     
     protected abstract DirectoryNode rootNode();
     protected TDirectoryNode mkdir(TDirectoryNode parentNode, String name, int mode) { throw new NotImplemented(); }
@@ -333,6 +334,15 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
       public final @Override void
     flush(InHeader requestHeader, FlushIn request) {
         ;  // Pretend to flush?
+    }
+    
+      public final @Override void
+    unlink(InHeader requestHeader, UnlinkIn request) {
+        var parentNode = (TDirectoryNode) getNode(requestHeader.nodeid());
+        String path = getPath(parentNode, request.filename());
+        @Cleanup var node = lookupAndLockNode(path);
+        unlink(node);
+        // after `unlink`, `forget` will be called and the node deleted
     }
     
       /**

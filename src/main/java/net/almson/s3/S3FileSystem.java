@@ -35,6 +35,7 @@ import net.almson.util.Time;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
@@ -393,6 +394,19 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         ;  // Pretend to flush?
     }
     
+      public final @Override void
+    unlink(Node node) {
+        if (node instanceof S3FileNode fileNode) {
+            var error = deleteFile(fileNode);
+            if (error != null) {
+                log.error("Deleting " + node.fullPath, error);
+                throw new FuseErrorResponse.IO();
+            }
+        }
+        else
+            deleteDirectory((S3DirectoryNode)node);
+    }
+    
     
       protected @Override S3DirectoryNode
     mkdir(S3DirectoryNode parentNode, String name, int mode) {
@@ -585,6 +599,43 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             log.error("S3 Client exception", e);
             throw new FuseErrorResponse.IO();
         }
+    }
+    
+      S3Exception
+    deleteFile(S3FileNode node) {
+        var start = Time.now();
+        try {
+            var req = DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(node.fullPath);
+            
+            var obj = client.deleteObject(req.build());
+            wrapIOE("", () -> {
+                if (Files.exists(node.cachePath))
+                    Files.delete(node.cachePath);
+            });
+            node.etag = null;
+            node.version = null;
+            
+            var duration = Time.now().minus(start);
+            log.debug("Deleted `{}` {}ms", node.fullPath, MS_FORMAT.format(duration.toMillis()));
+            return null;
+        }
+        catch (S3Exception e) {
+            log.debug("Deletion of `{}` failed {}ms", node.fullPath, MS_FORMAT.format(Time.now().minus(start)));
+            return e;
+        }
+        catch (SdkClientException e) {
+            log.error("S3 Client exception", e);
+            throw new FuseErrorResponse.IO();
+        }
+    }
+    
+      void
+    deleteDirectory(S3DirectoryNode node) {
+        var r = headDirectory(node.fullPath);
+        if (r.found)
+            log.error("Asked to delete directory but it's not empty");
     }
 
 //      private String 
