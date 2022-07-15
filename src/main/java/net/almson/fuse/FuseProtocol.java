@@ -2,6 +2,7 @@ package net.almson.fuse;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
+import jnr.constants.platform.Errno;
 import lombok.Data;
 import lombok.experimental.Accessors;
 import lombok.experimental.FieldDefaults;
@@ -1542,7 +1543,7 @@ public final class FuseProtocol {
         /** Total length of data written to the file descriptor. */
         int     len,
         /** Any error that occurred (0 if none). */
-        int     error,
+        Errno   error,
         long    unique
     )
         implements Response
@@ -1551,8 +1552,16 @@ public final class FuseProtocol {
         public @Override int responseSize() { return SIZE; }
         public @Override void write (ByteBuffer buf) {
             buf.putInt(len);
-            buf.putInt(error);
+            buf.putInt(error != null ? -error.value() : 0);
             buf.putLong(unique);
+        }
+        public @Override String toString() {
+            return String.format("OutHeader[len=%d, error=%s, unique=%d]"
+                , len
+                , error == null
+                    ? "0 OK"
+                    : -error.value() + " " + error.name() + " (" + error.toString() + ")"
+                , unique);
         }
     }
     

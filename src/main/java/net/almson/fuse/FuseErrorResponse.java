@@ -16,58 +16,62 @@ import jnr.constants.platform.Errno;
  */
 public class FuseErrorResponse extends RuntimeException {
     
-    /**
-     * A generic FUSE error response.
-     * 
-     * @param error the negative, platform-specific {@code errno} to include in the FUSE response
-     */
-    public FuseErrorResponse(int error) {
+//    /**
+//     * A generic FUSE error response.
+//     * 
+//     * @param error the negative, platform-specific {@code errno} to include in the FUSE response
+//     */
+//    public FuseErrorResponse(int error) {
+//        this.error = Errno.valueOf(-error);
+//    }
+    
+    public FuseErrorResponse(Errno error) {
         this.error = error;
     }
     
-    final int error;
+    final Errno error;
 
     public @Override Throwable fillInStackTrace() { return this; }
 
     public static class DoesntExist extends FuseErrorResponse {
         public DoesntExist() {
-            super(-Errno.ENOENT.value());
+            super(Errno.ENOENT);
         }
     }
 
     public static class Exists extends FuseErrorResponse {
         public Exists() {
-            super(-Errno.EEXIST.value());
+            super(Errno.EEXIST);
         }
     }
 
     public static class NotImplemented extends FuseErrorResponse {
         public NotImplemented() {
-            super(-Errno.ENOSYS.value());
+            super(Errno.ENOSYS);
         }
     }
 
     public static class IO extends FuseErrorResponse {
         public IO() {
-            super(-Errno.EIO.value());
+            super(Errno.EIO);
         }
     }
     
     public static class IsDirectory extends FuseErrorResponse {
         public IsDirectory() {
-            super(-Errno.EISDIR.value());
+            super(Errno.EISDIR);
         }
     }
     
     public static class IsNotDirectory extends FuseErrorResponse {
         public IsNotDirectory() {
-            super(-Errno.ENOTDIR.value());
+            super(Errno.ENOTDIR);
         }
     }
     
     public static class OutOfRange extends FuseErrorResponse {
         public OutOfRange() { 
-            super(-Errno.E2BIG.value());
+            super(Errno.E2BIG);
         }
     }
 }

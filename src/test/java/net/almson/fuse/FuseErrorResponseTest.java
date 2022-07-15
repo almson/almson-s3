@@ -4,6 +4,7 @@
  */
 package net.almson.fuse;
 
+import jnr.constants.platform.Errno;
 import static net.almson.util.LoopUtils.range;
 import net.almson.util.Time;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ public class FuseErrorResponseTest {
         Time start = Time.now();
         for (int i : range(100_000_000))
             try {
-                throw new FuseErrorResponse(counter);
+                throw new FuseErrorResponse(Errno.valueOf((i % 10) + 1));
             }
             catch (FuseErrorResponse e) {
                 counter++;

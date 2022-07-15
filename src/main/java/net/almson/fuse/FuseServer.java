@@ -507,7 +507,7 @@ public class FuseServer implements AutoCloseable {
         buffer.flip();
     }
       private void
-    writeErrorResponse(int error, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
+    writeErrorResponse(Errno error, InHeader requestHeader, ByteBuffer buffer) throws FuseException {
         buffer.clear();
         writeErrorResponseHeader(error, requestHeader.unique(), buffer);
         buffer.flip();
@@ -515,13 +515,13 @@ public class FuseServer implements AutoCloseable {
     
       private static void
     writeOkResponseHeader(int responseSize, long unique, ByteBuffer buffer) {
-        var responseHeader = new OutHeader(OutHeader.SIZE + responseSize, 0, unique);
+        var responseHeader = new OutHeader(OutHeader.SIZE + responseSize, null, unique);
         log.debug(responseHeader.toString());
         responseHeader.write(buffer);
     }
     
       private static void
-    writeErrorResponseHeader(int error, long unique, ByteBuffer buffer) {
+    writeErrorResponseHeader(Errno error, long unique, ByteBuffer buffer) {
         var responseHeader = new OutHeader(OutHeader.SIZE, error, unique);
         log.debug(responseHeader.toString());
         responseHeader.write(buffer);
