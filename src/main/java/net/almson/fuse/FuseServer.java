@@ -423,7 +423,8 @@ public class FuseServer implements AutoCloseable {
                                 fs.interrupt(requestHeader, request);
                             }
                             catch (FuseErrorResponse.NotImplemented e) {
-                                log.info("Unimplemented operation " + requestHeader.opcode());
+                                if (requestHeader.opcode() != Opcode.IOCTL)
+                                    log.info("Unimplemented operation " + requestHeader.opcode());
                             }
                             catch (FuseErrorResponse e) {
                                 log.error("INTERRUPT should not return a response or throw FuseErrorResponse");
