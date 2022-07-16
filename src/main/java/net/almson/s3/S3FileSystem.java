@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import jnr.posix.FileStat;
 import lombok.Value;
 import lombok.experimental.NonFinal;
@@ -21,6 +22,7 @@ import net.almson.fuse.FlagSet;
 import net.almson.fuse.FuseErrorResponse;
 import net.almson.fuse.FuseErrorResponse.DoesntExist;
 import net.almson.fuse.FuseProtocol;
+import net.almson.fuse.FuseServer;
 import net.almson.fuse.LinuxOpenFlags;
 import net.almson.fuse.PosixModeBits;
 import net.almson.fuse.fs.Attributes;
@@ -33,6 +35,7 @@ import net.almson.s3.S3FileSystem.S3DirectoryNode;
 import net.almson.s3.S3FileSystem.S3FileNode;
 import net.almson.util.Time;
 import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.retry.conditions.RetryOnExceptionsCondition;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -108,7 +111,18 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         this(bucket, cache
             , readAfterWriteDelay, readAfterCreateDelay, listingDelay
             , S3Client.builder()
-                .httpClientBuilder(ApacheHttpClient.builder())
+                .httpClientBuilder(ApacheHttpClient.builder()
+                    .maxConnections(FuseServer.N_THREADS))
+                .overrideConfiguration(b -> b
+                    .retryPolicy(bb -> bb
+                        .numRetries(10)
+                        .retryCondition
+                            (RetryOnExceptionsCondition.create
+                                (Set.of
+                                    (org.apache.http.conn.ConnectionPoolTimeoutException.class
+                                    , java.net.SocketTimeoutException.class
+                                    , java.net.SocketException.class
+                                    , software.amazon.awssdk.core.exception.SdkClientException.class)))))
 //                .serviceConfiguration(S3Configuration.builder().)
                 .build());
     }
@@ -309,7 +323,8 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             else {
                 var e = download(node);
                 if (e != null) {
-                    if (e.statusCode() == 304)
+                    if (e.statusCode() == 304 // when non-versioned object and its etag has changed
+                            || e.statusCode() == 404) // (not sure?) when versioned object's version has been deleted
                         throw new FuseErrorResponse.DoesntExist();
                     else {
                         log.error("S3 error when downloading " + node.fullPath + " to " + node.cachePath, e);
@@ -592,7 +607,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             return null;
         }
         catch (S3Exception e) {
-            log.debug("Upload of `{}` failed after {}ms", node.fullPath, MS_FORMAT.format(Time.now().minus(start)));
+            log.debug("Upload of `{}` failed after {}ms", node.fullPath, MS_FORMAT.format(Time.now().minus(start).toMillis()));
             return e;
         }
         catch (SdkClientException e) {

@@ -96,8 +96,8 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
                 , (int)(ATTR_TIMEOUT.toNanos() % 1_000_000_000)
                 , Attributes.NULL.toAttr(0));
         
-        log.info("readafterwrite_delay={}", ENTRY_TIMEOUT);
-        log.info("readaftercreate_delay={}", NONEXISTANT_ENTRY);
+        log.info("readafterwrite_delay={}", readAfterWriteDelay);
+        log.info("readaftercreate_delay={}", readAfterCreateDelay);
         log.info("listing_delay={}", LISTING_TIMEOUT);
     }
     

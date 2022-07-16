@@ -137,7 +137,7 @@ public class FuseServer implements AutoCloseable {
     private final CStdLib c = (CStdLib)Native.load(CStdLib.class);;
     protected final Path mountPath;
     
-    protected static final int N_THREADS = 128;
+    public static final int N_THREADS = 128;
     protected final Thread[] threads = new Thread[N_THREADS];
     protected ByteChannel[] fuseChannels = new ByteChannel[N_THREADS];
     
