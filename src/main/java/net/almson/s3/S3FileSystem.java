@@ -88,16 +88,12 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     protected static @Value class S3DirectoryNode extends DirectoryNode {
         S3DirectoryNode(long id, String path, Attributes attr) {
             super(id, getLastComponent(path), path, attr);
-//            this.fullPath = fullPath;
         }
-        
-//        public String fullPath;
     }
     
     protected static @Value class S3FileNode extends FileNode {
         S3FileNode(long id, String path, Path cachePath, Attributes attr) {
             super(id, getLastComponent(path), path, attr);
-//            this.fullPath = fullPath;
             this.cachePath = cachePath;
             this.etag = null;
             this.version = null;
@@ -105,13 +101,11 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         
         S3FileNode(long id, String path, Path cachePath, String etag, String version, Attributes attr) {
             super(id, getLastComponent(path), path, attr);
-//            this.fullPath = fullPath;
             this.cachePath = cachePath;
             this.etag = etag;
             this.version = version;
         }
         
-//        public String fullPath;
         public Path cachePath;
         public @NonFinal String etag;
         public @NonFinal String version;
@@ -433,16 +427,12 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     }
     
       public final @Override void
-    unlink(Node node) {
-        if (node instanceof S3FileNode fileNode) {
-            var error = deleteFile(fileNode);
-            if (error != null) {
-                log.error("Deleting " + node.fullPath, error);
-                throw new FuseErrorResponse.IO();
-            }
+    unlink(S3FileNode node) {
+        var error = deleteFile(node);
+        if (error != null) {
+            log.error("Deleting " + node.fullPath, error);
+            throw new FuseErrorResponse.IO();
         }
-        else
-            deleteDirectory((S3DirectoryNode)node);
     }
     
     
@@ -521,6 +511,15 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         }
         catch (S3Exception|SdkClientException e) {
             log.error("S3 listing failed", e);
+            throw new FuseErrorResponse.IO();
+        }
+    }
+    
+      public final @Override void
+    rmdir(S3DirectoryNode node) {
+        var error = deleteDirectory(node);
+        if (error != null) {
+            log.error("Deleting " + node.fullPath, error);
             throw new FuseErrorResponse.IO();
         }
     }
@@ -817,11 +816,12 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         }
     }
     
-      void
+      S3Exception
     deleteDirectory(S3DirectoryNode node) {
         var r = headDirectory(node.fullPath);
         if (r.found)
-            log.error("Asked to delete directory but it's not empty");
+            throw new FuseErrorResponse.DirIsNotEmpty();
+        return null;
     }
 
 //      private String 

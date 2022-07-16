@@ -48,12 +48,13 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     protected void write(TFileNode node, TFileHandle handle, long offset, ByteBuffer buf) { throw new NotImplemented(); }
     protected void truncate(TFileNode node, long size) { throw new NotImplemented(); }
     protected void flush(TFileNode node, TFileHandle handle) { throw new NotImplemented(); }
-    protected void unlink(Node node) { throw new NotImplemented(); }
+    protected void unlink(TFileNode node) { throw new NotImplemented(); }
     
     protected abstract DirectoryNode rootNode();
     protected TDirectoryNode mkdir(TDirectoryNode parentNode, String name, int mode) { throw new NotImplemented(); }
     protected OpenResponse<TDirHandle> opendir(TDirectoryNode node, FlagSet<LinuxOpenFlags> flags) { throw new NotImplemented(); }
     protected void releasedir(TDirectoryNode node, TDirHandle handle) { }
+    protected void rmdir(TDirectoryNode node) { throw new NotImplemented(); }
     
     /**
      * Begins or continues listing a directory.
@@ -340,7 +341,7 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     unlink(InHeader requestHeader, UnlinkIn request) {
         var parentNode = (TDirectoryNode) getNode(requestHeader.nodeid());
         String path = getPath(parentNode, request.filename());
-        @Cleanup var node = lookupAndLockNode(path);
+        @Cleanup var node = (TFileNode) lookupAndLockNode(path);
         unlink(node);
         // after `unlink`, `forget` will be called and the node deleted
     }
@@ -383,6 +384,14 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
         releaseDirHandle(hid);
         if (readdirRemainders.containsKey(hid))
             readdirRemainders.remove(hid);
+    }
+    
+      public final @Override void 
+    rmdir(InHeader requestHeader, RmdirIn request) {
+        var parentNode = (TDirectoryNode) getNode(requestHeader.nodeid());
+        String path = getPath(parentNode, request.dirname());
+        @Cleanup var node = (TDirectoryNode) lookupAndLockNode(path);
+        rmdir(node);
     }
     
       public final @Override void

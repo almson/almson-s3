@@ -74,4 +74,10 @@ public class FuseErrorResponse extends RuntimeException {
             super(Errno.E2BIG);
         }
     }
+    
+    public static class DirIsNotEmpty extends FuseErrorResponse {
+        public DirIsNotEmpty() {
+            super(Errno.ENOTEMPTY);
+        }
+    }
 }
