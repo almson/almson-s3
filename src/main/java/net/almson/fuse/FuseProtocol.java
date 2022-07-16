@@ -1416,7 +1416,7 @@ public final class FuseProtocol {
     public record IoctlIn (
         long    fh,
         FlagSet<IoctlFlag> flags,
-        int     cmd,
+        LinuxIoctl.IoctlCommand     cmd,
         long    arg,
         int     in_size,
         int     out_size
@@ -1424,7 +1424,8 @@ public final class FuseProtocol {
     {
         IoctlIn(ByteBuffer buf) {
             this(buf.getLong(), FlagSet.of(buf.getInt(), IoctlFlag.class)
-                , buf.getInt(), buf.getLong(), buf.getInt(), buf.getInt());
+                , new LinuxIoctl.IoctlCommand(buf.getInt())
+                , buf.getLong(), buf.getInt(), buf.getInt());
             assert buf.remaining() == 0;
         }
     }

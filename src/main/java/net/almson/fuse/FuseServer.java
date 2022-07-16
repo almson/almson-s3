@@ -89,36 +89,6 @@ public class FuseServer implements AutoCloseable {
         int umount(String mountPath);
 //        int umount2(String mountPath, int flags);
 //        int syscall(int number, Object... args);
-        
-        static final int _IOC_NRBITS = 8;
-        static final int _IOC_TYPEBITS = 8;
-        
-        static final int _IOC_SIZEBITS = 14;
-        static final int _IOC_DIRBITS = 2;
-        
-        static final int _IOC_NRSHIFT = 0;
-        static final int _IOC_TYPESHIFT = _IOC_NRSHIFT+_IOC_NRBITS;
-        static final int _IOC_SIZESHIFT = _IOC_TYPESHIFT+_IOC_TYPEBITS;
-        static final int _IOC_DIRSHIFT = _IOC_SIZESHIFT+_IOC_SIZEBITS;
-        
-        static final int _IOC_NONE = 0;
-        static final int _IOC_WRITE = 1;
-        static final int _IOC_READ = 2;
-        
-        static int _IOC(int dir, int type, int nr, int size) {
-            return (dir << _IOC_DIRSHIFT) |
-                (type << _IOC_TYPESHIFT) |
-                (nr << _IOC_NRSHIFT) |
-                (size << _IOC_SIZESHIFT);
-        }
-        
-        static int _IOR(int type, int nr, int size) {
-            return _IOC(_IOC_READ, type, nr, size);
-        }
-        
-        static final int FUSE_DEV_IOC_MAGIC = 229;
-        static final long FUSE_DEV_IOC_CLONE = _IOR(FUSE_DEV_IOC_MAGIC, 0, Integer.BYTES);
-        
         int ioctl(int fd, long command, LongByReference session_fd);
     }
     
@@ -181,7 +151,7 @@ public class FuseServer implements AutoCloseable {
     
       private void
     cloneFuseFD(int sessionFd, int workerFd) throws FuseMountException {
-        Object[] args = { workerFd, CStdLib.FUSE_DEV_IOC_CLONE, new LongByReference(sessionFd) };
+        Object[] args = { workerFd, LinuxIoctl.FUSE_DEV_IOC_CLONE, new LongByReference(sessionFd) };
         log.debug("Calling ioctl({}, {}, {})", args);
         int res = c.ioctl((int)args[0], (long)args[1], (LongByReference)args[2]);
         if (res != 0) {
@@ -444,8 +414,8 @@ public class FuseServer implements AutoCloseable {
                         }
                         case IOCTL -> {
                             var request = new IoctlIn(buffer);
-                            log.info("{}", request);
-                            throw new FuseErrorResponse.NotImplemented();
+                            log.debug("{}", request);
+                            yield fs.ioctl(requestHeader, request);
                         }
                         case INTERRUPT -> {
                             var request = new InterruptIn(buffer);

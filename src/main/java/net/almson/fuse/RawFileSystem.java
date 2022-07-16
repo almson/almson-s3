@@ -37,4 +37,5 @@ public interface RawFileSystem {
     default void readdirplus(InHeader requestHeader, ReadIn request, ByteBuffer out) { throw new FuseErrorResponse.NotImplemented(); }
     default CreateOut create(InHeader requestHeader, CreateIn request) { throw new FuseErrorResponse.NotImplemented(); }
     default void interrupt(InHeader requestHeader, InterruptIn request) { throw new NotImplemented(); }
+    default IoctlOut ioctl(InHeader requestHeader, IoctlIn request) { throw new NotImplemented(); }
 }
