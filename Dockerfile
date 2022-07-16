@@ -1,8 +1,5 @@
-FROM alpine:3.15
-RUN apk update && apk upgrade
-RUN apk add util-linux
-
-RUN apk add openjdk17-jre-headless
+FROM amazoncorretto:17
+RUN yum install -y util-linux
 
 ARG LIB_DIR
 ADD ${LIB_DIR} /app/lib

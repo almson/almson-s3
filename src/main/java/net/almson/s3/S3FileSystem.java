@@ -2,19 +2,29 @@ package net.almson.s3;
 
 import com.sun.nio.file.ExtendedOpenOption;
 import java.io.IOException;
+import static java.lang.Math.toIntExact;
+import static java.lang.String.format;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import static java.nio.file.StandardOpenOption.CREATE;
+import static java.nio.file.StandardOpenOption.READ;
+import static java.nio.file.StandardOpenOption.TRUNCATE_EXISTING;
+import static java.nio.file.StandardOpenOption.WRITE;
 import java.text.NumberFormat;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import jnr.posix.FileStat;
+import lombok.Cleanup;
 import lombok.Value;
 import lombok.experimental.NonFinal;
 import lombok.extern.slf4j.Slf4j;
@@ -33,13 +43,23 @@ import net.almson.fuse.fs.OpenResponse;
 import net.almson.s3.S3FileSystem.S3DirectoryHandle;
 import net.almson.s3.S3FileSystem.S3DirectoryNode;
 import net.almson.s3.S3FileSystem.S3FileNode;
+import net.almson.threadpool.ThreadPool;
+import net.almson.util.LoopUtils;
+import net.almson.util.MathUtils;
+import static net.almson.util.MathUtils.divideRoundingUp;
 import net.almson.util.Time;
+import net.almson.util.Tuple;
+import org.apache.commons.io.IOUtils;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.retry.conditions.RetryOnExceptionsCondition;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
@@ -112,7 +132,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             , readAfterWriteDelay, readAfterCreateDelay, listingDelay
             , S3Client.builder()
                 .httpClientBuilder(ApacheHttpClient.builder()
-                    .maxConnections(FuseServer.N_THREADS))
+                    .maxConnections(FuseServer.N_THREADS + N_TXRX_THREADS + 1))
                 .overrideConfiguration(b -> b
                     .retryPolicy(bb -> bb
                         .numRetries(10)
@@ -142,6 +162,9 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     final String bucket;
     final Path cache;
     final S3Client client;
+    
+    final static int N_TXRX_THREADS = 16;
+    ThreadPool pool = new ThreadPool (N_TXRX_THREADS);
     
 
       public @Override String 
@@ -571,7 +594,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             else
                 req.ifMatch(node.etag);
             
-            var obj = client.getObject(req.build(), node.cachePath);
+            downloadImpl(req, node.cachePath, size);
             
             var duration = Time.now().minus(start);
             var speed = String.format("%,.0f", size/1024f/duration.toSeconds());
@@ -582,9 +605,64 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             log.debug("Download of `{}` failed after {}ms", node.fullPath, MS_FORMAT.format(Time.now().minus(start).toMillis()));
             return e;
         }
-        catch (SdkClientException e) {
+        catch (Throwable e) {
             log.error("S3 Client exception", e);
             throw new FuseErrorResponse.IO();
+        }
+    }
+    
+      void
+    downloadImpl(GetObjectRequest.Builder request, Path path, long size) throws Throwable {
+        final int PART_SIZE = 5 * (1<<20); // 5 MiB
+        
+        @Cleanup var channel 
+            = FileChannel.open(path, WRITE, CREATE, TRUNCATE_EXISTING);
+        
+        if (size <= PART_SIZE) {
+            ResponseInputStream<GetObjectResponse> response = null;
+            try {
+                response = client.getObject(request.build());
+                ByteBuffer buffer = ByteBuffer.allocate (toIntExact(size));
+                IOUtils.readFully(response, buffer.array());
+                channel.write(buffer);
+            }
+            finally {
+                if (response != null)
+                    response.close();
+            }
+        }
+        else {
+            long pieceCount = MathUtils.divideRoundingUp(size, PART_SIZE);
+            List<Future<?>> futures = new ArrayList();
+            AtomicInteger progress = new AtomicInteger();
+        
+            for (var range : LoopUtils.ranges(size, PART_SIZE))
+                futures.add (pool.submit(() -> {
+                    ResponseInputStream<GetObjectResponse> response = null;
+                    try {
+                        var req = request.copy();
+                        req.range("bytes="+range.from + "-" + (range.to - 1));
+                        response = client.getObject(req.build());
+                        ByteBuffer buffer = ByteBuffer.allocate (range.size);
+                        IOUtils.readFully(response, buffer.array());
+                        channel.write(buffer, range.from);
+                        double percent = (double) progress.incrementAndGet() / pieceCount * 100.0;
+                        log.debug("Download of inode {} {}%", path.getFileName(), format("%.2f", percent));
+                    }
+                    finally {
+                        if (response != null)
+                            response.close();
+                    }
+                }));
+
+            for (var future : futures)
+                try { 
+                    future.get();
+                } catch (ExecutionException e) { 
+                    for (var f : futures)
+                        f.cancel(true);
+                    throw e.getCause();
+                }
         }
     }
     
@@ -594,12 +672,13 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         var size = wrapIOE("", () -> Files.size(node.cachePath));
         try {
             var req = PutObjectRequest.builder()
-                .bucket(bucket)
-                .key(node.fullPath);
+                    .bucket(bucket)
+                    .key(node.fullPath);
             
-            var obj = client.putObject(req.build(), node.cachePath);
-            node.etag = obj.eTag();
-            node.version = obj.versionId();
+            var resp = uploadImpl(req, node.cachePath, size);
+            
+            node.etag = resp.a;
+            node.version = resp.b;
             
             var duration = Time.now().minus(start);
             var speed = String.format("%,.0f", size/1024f/duration.toSeconds());
@@ -610,9 +689,101 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             log.debug("Upload of `{}` failed after {}ms", node.fullPath, MS_FORMAT.format(Time.now().minus(start).toMillis()));
             return e;
         }
-        catch (SdkClientException e) {
+        catch (Throwable e) {
             log.error("S3 Client exception", e);
             throw new FuseErrorResponse.IO();
+        }
+    }
+    
+      Tuple<String, String>
+    uploadImpl(PutObjectRequest.Builder request, Path path, long size) throws Throwable {
+        final int MIN_PART_SIZE = 5*(1<<20); // 5 MiB
+//        final long MAX_PART_SIZE = 5*(1L<<30); // 5 GiB, Max supported by S3
+        final int MAX_PART_SIZE = Integer.MAX_VALUE - 128; // 2 GiB, Max byte buffer
+        final int MAX_PARTS = 10_000;
+        final long MAX_OBJ_SIZE = 5*(1L<<30); // 5 GiB
+        
+        var key = request.build().key();
+        
+        if (size > MAX_OBJ_SIZE) {
+            log.error ("File too large to store in S3. Max size is {} TiB. {}", MAX_OBJ_SIZE/(1L<<30), key);
+            throw new FuseErrorResponse.IO();
+        }
+        
+        if (size <= MIN_PART_SIZE) {
+            var res = client.putObject(request.build(), path);
+            return Tuple.of(res.eTag(), res.versionId());
+        }
+        else {
+            int partSize = toIntExact(divideRoundingUp(size, MAX_PARTS));
+            partSize = MathUtils.clamp(partSize, MIN_PART_SIZE, MAX_PART_SIZE);
+            int partCount = toIntExact(divideRoundingUp(size, partSize));
+                
+            List<Future<CompletedPart>> futures = new ArrayList();
+            AtomicInteger progress = new AtomicInteger();
+
+            var mpu = client.createMultipartUpload
+                (req -> req.bucket(bucket)
+                           .key(key));
+
+            @Cleanup var channel = FileChannel.open(path, READ);
+
+            for (var range : LoopUtils.ranges(size, partSize)) {
+                int i = (int) MathUtils.divideRoundingUp(range.from, partSize);
+                futures.add (pool.submit(() -> {
+                    ByteBuffer buffer = ByteBuffer.allocate (range.size);
+                    channel.read(buffer, range.from);
+                    buffer.flip();
+
+                    var iPart = i + 1;
+                    var reponse = client.uploadPart
+                        (req -> req.bucket(bucket)
+                                   .key(key)
+                                   .uploadId(mpu.uploadId())
+                                   .partNumber(iPart)
+                        , RequestBody
+                            .fromRemainingByteBuffer(buffer));
+                    var part = CompletedPart.builder()
+                            .partNumber(iPart)
+                            .eTag(reponse.eTag()).build();
+
+                    double percent = (double) progress.incrementAndGet() / partCount * 100.0;
+                    log.debug("Upload of inode {} {}%", path.getFileName(), String.format("%.2f", percent));
+                    return part;
+                }));
+            }
+
+            List<CompletedPart> parts = new ArrayList<>();
+            for (var future : futures)
+                try { 
+                    var part = future.get();
+                    parts.add(part);
+                } 
+                catch (ExecutionException e) { 
+                    for (var f : futures)
+                        f.cancel(true);
+                    
+                    try {
+                        client.abortMultipartUpload(req -> 
+                                req.bucket(bucket)
+                                   .key(key)
+                                   .uploadId(mpu.uploadId()));
+                        log.debug("Multi-part upload {} canceled", mpu.uploadId());
+                    }
+                    catch (Throwable t) {
+                        log.error("Failed to cancel multi-part upload {}", mpu.uploadId());
+                    }
+                    
+                    throw e.getCause();
+                }
+            
+            var c = client.completeMultipartUpload(req -> 
+                    req.bucket(bucket)
+                       .key(key)
+                       .uploadId(mpu.uploadId())
+                       .multipartUpload(b -> b.parts(parts)));
+            
+            return Tuple.of(c.eTag(), c.versionId());
         }
     }
     

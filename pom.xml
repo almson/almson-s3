@@ -109,6 +109,11 @@
             <version>${almson-commons-version}</version>
         </dependency>
         <dependency>
+            <groupId>net.almson</groupId>
+            <artifactId>almson-threadpool</artifactId>
+            <version>${almson-commons-version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <version>1.18.24</version>
