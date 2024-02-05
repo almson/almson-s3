@@ -10,13 +10,12 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
-        <maven.shade.plugin.version>3.2.1</maven.shade.plugin.version>
-        <exec-maven-plugin.version>1.6.0</exec-maven-plugin.version>
-        <almson-commons-version>2.1.1</almson-commons-version>
-        <aws.java.sdk.version>2.17.186</aws.java.sdk.version>
-        <slf4j.version>1.7.36</slf4j.version>
-        <graalvm.native.maven.plugin.version>0.9.11</graalvm.native.maven.plugin.version>
+        <almson-commons-version>2.6.0</almson-commons-version>
+        <aws.java.sdk.version>2.23.17</aws.java.sdk.version>
+        <slf4j.version>1.7.32</slf4j.version>
+        <graalvm.native.maven.plugin.version>0.10.0</graalvm.native.maven.plugin.version>
         <full-version>${project.version}-${git.commit.id.describe}</full-version>
+        <docker-repo>710713970991.dkr.ecr.us-east-1.amazonaws.com/almson-s3</docker-repo>
         <maven.build.timestamp.format>yyyy-MM-dd'T'HH-mm-ss'Z'</maven.build.timestamp.format>
     </properties>
 
@@ -76,13 +75,13 @@
         <dependency>
             <groupId>com.github.jnr</groupId>
             <artifactId>jnr-posix</artifactId>
-            <version>3.1.15</version>
+            <version>3.1.18</version>
         </dependency>
         
         <dependency>
             <groupId>org.checkerframework</groupId>
             <artifactId>checker-qual</artifactId>
-            <version>3.18.0</version>
+            <version>3.42.0</version>
         </dependency>
 
         <dependency>
@@ -116,7 +115,7 @@
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
-            <version>1.18.24</version>
+            <version>1.18.30</version>
             <scope>provided</scope>
         </dependency>
 
@@ -124,7 +123,7 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>5.8.1</version>
+            <version>5.10.2</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -134,7 +133,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.10.1</version>
+                <version>3.12.1</version>
                 <configuration>
                     <compilerArgs>
                         <arg>--add-exports</arg>
@@ -145,7 +144,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
-                <version>3.3.0</version>
+                <version>3.6.1</version>
                 <executions>
                     <execution>
                         <phase>prepare-package</phase>
@@ -164,7 +163,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
-                <version>3.2.2</version>
+                <version>3.3.0</version>
                 <configuration>
                     <archive>
                         <manifest>
@@ -196,7 +195,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-install-plugin</artifactId>
-                <version>2.5.2</version>
+                <version>3.1.1</version>
                 <configuration>
                     <skip>true</skip>
                 </configuration>
@@ -204,7 +203,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-deploy-plugin</artifactId>
-                <version>2.8.2</version>
+                <version>3.1.1</version>
                 <configuration>
                     <skip>true</skip>
                 </configuration>
@@ -232,31 +231,62 @@
                 </configuration>
             </plugin>
             <plugin>
-                <groupId>com.spotify</groupId>
-                <artifactId>dockerfile-maven-plugin</artifactId>
-                <version>1.4.13</version>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.1</version>
                 <executions>
                     <execution>
-                      <phase>deploy</phase>
-                      <goals>
-                        <goal>build</goal>
-                        <goal>push</goal>
-                      </goals>
+                        <id>Build container image</id>
+                        <phase>package</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>docker</executable>
+                            <arguments>
+                                <argument>build</argument>
+                                <argument>--platform=linux/amd64</argument>
+                                <argument>--build-arg=LIB_DIR=target/lib</argument>
+                                <argument>--build-arg=JAR_FILE=target/almson-s3.jar</argument>
+                                <argument>-t=${docker-repo}:${full-version}</argument>
+                                <argument>.</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>Push container image</id>
+                        <phase>deploy</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>docker</executable>
+                            <arguments>
+                                <argument>push</argument>
+                                <argument>${docker-repo}:${full-version}</argument>
+                            </arguments>
+                            <inheritIo>true</inheritIo>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>Print tag</id>
+                        <phase>deploy</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>echo</executable>
+                            <arguments>
+                                <commandlineArgs>Built and pushed ${docker-repo}:${full-version}</commandlineArgs>
+                            </arguments>
+                        </configuration>
                     </execution>
                 </executions>
-                <configuration>
-                    <repository>710713970991.dkr.ecr.us-east-1.amazonaws.com/almson-s3</repository>
-                    <tag>${full-version}</tag>
-                    <buildArgs>
-                        <LIB_DIR>target/lib</LIB_DIR>
-                        <JAR_FILE>target/almson-s3.jar</JAR_FILE>
-                    </buildArgs>
-                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>2.22.2</version>
+                <version>3.2.5</version>
+                <configuration>
+                    <enableAssertions>true</enableAssertions>
+                    <trimStackTrace>false</trimStackTrace>
+                </configuration>
             </plugin>
         </plugins>
     </build>
