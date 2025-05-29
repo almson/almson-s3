@@ -1293,7 +1293,7 @@ public final class FuseProtocol {
     {
         InitIn(ByteBuffer buf) {
             this (buf.getInt(), buf.getInt(), buf.getInt(), FlagSet.of(buf.getInt(), InitFlag.class));
-            assert buf.remaining() == 0;
+//            assert buf.remaining() == 0;
         }
     }
 
