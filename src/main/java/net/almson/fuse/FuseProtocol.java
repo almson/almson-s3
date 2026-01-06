@@ -55,7 +55,7 @@ public final class FuseProtocol {
     public static int VERSION = 7;
 
     /** Minor version number of this interface. */
-    public static int MINOR_VERSION = 32;
+    public static int MINOR_VERSION = 45;
 
     /** The node ID of the root inode. */
     public static long ROOT_NODEID = 1;
@@ -729,6 +729,9 @@ public final class FuseProtocol {
         COPY_FILE_RANGE(47),
         FUSE_REMOVEMAPPING(49),
         FUSE_SYNCFS(50),
+        FUSE_TMPFILE(51),
+        FUSE_STATX(52),
+        FUSE_COPY_FILE_RANGE_64(53),
         /**
          * CUSE specific operations.
          */
@@ -741,7 +744,7 @@ public final class FuseProtocol {
         Opcode(int value) { this.value = value; }
         final int value;
 
-        static final Opcode[] table = new Opcode[51];
+        static final Opcode[] table = new Opcode[54];
         static {
             for (var opcode : values())
                 switch (opcode) {
