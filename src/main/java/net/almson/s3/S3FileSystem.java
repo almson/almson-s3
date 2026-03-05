@@ -700,12 +700,12 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
 //        final long MAX_PART_SIZE = 5*(1L<<30); // 5 GiB, Max supported by S3
         final int MAX_PART_SIZE = Integer.MAX_VALUE - 128; // 2 GiB, Max byte buffer
         final int MAX_PARTS = 10_000;
-        final long MAX_OBJ_SIZE = 5*(1L<<30); // 5 GiB
+        final long MAX_OBJ_SIZE = 5*(1L<<40); // 5 TiB (S3 maximum object size)
         
         var key = request.build().key();
         
         if (size > MAX_OBJ_SIZE) {
-            log.error ("File too large to store in S3. Max size is {} TiB. {}", MAX_OBJ_SIZE/(1L<<30), key);
+            log.error ("File too large to store in S3. Max size is {} TiB. {}", MAX_OBJ_SIZE/(1L<<40), key);
             throw new FuseErrorResponse.IO();
         }
         
