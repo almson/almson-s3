@@ -305,7 +305,7 @@ public final class FuseProtocol {
         CACHE_DIR, // 3
         /** The file is stream-like (no file position at all). (FOPEN_STREAM) */
         STREAM, // 4
-        /** Don't flush data cache on close (unless {@link InitFlags#WRITEBACK_CACHE}). (FOPEN_NOFLUSH) */
+        /** Don't flush data cache on close (unless {@link InitFlag#WRITEBACK_CACHE}). (FOPEN_NOFLUSH) */
         NOFLUSH; // 5
     }
 
