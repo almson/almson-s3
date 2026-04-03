@@ -334,7 +334,9 @@ public abstract class NodeFileSystem<TFileNode extends Node, TDirectoryNode exte
     
       public final @Override void
     flush(InHeader requestHeader, FlushIn request) {
-        ;  // Pretend to flush?
+        var node = (TFileNode) getNode(requestHeader.nodeid());
+        var handle = getFileHandle(request.fh());
+        flush(node, handle);
     }
     
       public final @Override void

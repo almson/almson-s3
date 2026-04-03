@@ -109,6 +109,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
         public Path cachePath;
         public @NonFinal String etag;
         public @NonFinal String version;
+        public @NonFinal boolean dirty = false;
     }
     
     static final DirectoryNode ROOT_NODE 
@@ -386,16 +387,14 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     
       protected @Override void
     release(S3FileNode node, FileChannel fc, FlagSet<LinuxOpenFlags> flags) {
-        if (flags.contains(LinuxOpenFlags.O_WRONLY)
-                || flags.contains(LinuxOpenFlags.O_RDWR)) {
-            // assume dirty
-            var error = upload(node);
-            if (error != null) {
-                log.error("Error uploading " + node.fullPath, error);
-                throw new FuseErrorResponse.IO();
-            }
+        if (node.dirty) {
+            log.warn ("Dirty flag is true on `release`.");  // This shouldn't happen
+            if (!(flags.contains(LinuxOpenFlags.O_WRONLY) 
+                      || flags.contains(LinuxOpenFlags.O_RDWR)))
+                log.warn ("Dirty despite being opened read-only??");  // This shouldn't happen
+            
+            flush(node, fc);
         }
-        
         wrapIOE("closing " + node.cachePath, () 
             -> fc.close());
     }
@@ -410,6 +409,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
     write(S3FileNode node, FileChannel fc, long offset, ByteBuffer buffer) {
         wrapIOE("writing " + node.cachePath, () 
             -> fc.write(buffer, offset));
+        node.dirty = true;
     }
     
       protected @Override void
@@ -419,11 +419,21 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
                 fc.truncate(size);
             }
         });
+        node.dirty = true;
     }
     
       protected @Override void
     flush(S3FileNode node, FileChannel fc) {
-        ;  // Pretend to flush?
+        // The system release is asynchronous and will not wait until we will upload the file to bucket.
+        // So we are doing the upload here
+        if (node.dirty) {
+            var error = upload(node);
+            if (error != null) {
+                log.error("Error uploading " + node.fullPath, error);
+                throw new FuseErrorResponse.IO();
+            }
+            node.dirty = false;
+        }
     }
     
       public final @Override void
@@ -433,6 +443,7 @@ public class S3FileSystem extends NodeFileSystem<S3FileNode, S3DirectoryNode, Fi
             log.error("Deleting " + node.fullPath, error);
             throw new FuseErrorResponse.IO();
         }
+        node.dirty = false;
     }
     
     
